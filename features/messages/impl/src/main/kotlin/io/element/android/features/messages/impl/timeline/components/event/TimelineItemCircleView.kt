@@ -12,7 +12,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -77,6 +77,7 @@ fun TimelineItemCircleView(
     content: TimelineItemCircleContent,
     hideMediaContent: Boolean = false,
     onShowContentClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier) {
@@ -91,6 +92,7 @@ fun TimelineItemCircleView(
                 content = content,
                 mediaSize = if (state.isExpanded) playSize else idleSize,
                 interactionEnabled = !hideMediaContent,
+                onLongClick = onLongClick,
             )
         }
     }
@@ -102,6 +104,7 @@ private fun TimelineItemCircleViewContent(
     content: TimelineItemCircleContent,
     mediaSize: Dp,
     interactionEnabled: Boolean,
+    onLongClick: (() -> Unit)?,
 ) {
     val animatedMediaSize by animateDpAsState(
         targetValue = mediaSize,
@@ -112,14 +115,14 @@ private fun TimelineItemCircleViewContent(
     Box(
         modifier = Modifier
             .size(outerSize)
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 enabled = interactionEnabled,
                 onClickLabel = a11y,
-            ) {
-                state.eventSink(CircleMessageEvent.PlayPause)
-            },
+                onClick = { state.eventSink(CircleMessageEvent.PlayPause) },
+                onLongClick = onLongClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(

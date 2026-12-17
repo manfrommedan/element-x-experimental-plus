@@ -287,6 +287,7 @@ fun TimelineItemEventContentView(
                         content = content,
                         hideMediaContent = hideMediaContent,
                         onShowContentClick = onShowContentClick,
+                        onLongClick = onLongClick,
                     )
                 }
                 is TimelineItemRtcNotificationContent -> error("This shouldn't be rendered as the content of a bubble")
