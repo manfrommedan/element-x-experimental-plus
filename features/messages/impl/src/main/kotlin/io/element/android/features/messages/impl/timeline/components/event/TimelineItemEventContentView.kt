@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -156,7 +155,6 @@ fun TimelineItemEventContentView(
     val displayContentNotFound = overallValidationState.hasUnrecoverableError() && !needsContentValidationPerItem
     val contentModifier = if (content is TimelineItemCircleContent) {
         modifier
-            .widthIn(max = 256.dp)
             .background(
                 color = ElementTheme.colors.bgSubtleSecondary,
                 shape = RoundedCornerShape(16.dp),
