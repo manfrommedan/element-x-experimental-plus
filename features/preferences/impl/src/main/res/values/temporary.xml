@@ -10,6 +10,10 @@
     <!-- Labs toggle: phone-style 1:1 voice call layout. -->
     <string name="screen_labs_enable_phone_voice_layout">"Phone-style voice calls"</string>
     <string name="screen_labs_enable_phone_voice_layout_description">"Use a classic phone-style layout for 1:1 voice calls."</string>
+    <string name="screen_labs_enable_video_notes">"Video notes"</string>
+    <string name="screen_labs_enable_video_notes_description">"Record and view MSC4546 video notes as circles. Turn off to use voice recording and regular video messages."</string>
+    <string name="screen_labs_enable_proximity_earpiece">"Earpiece playback by proximity"</string>
+    <string name="screen_labs_enable_proximity_earpiece_description">"Switch voice and video note playback to the earpiece while you hold the phone to your ear."</string>
     <!-- Labs toggle: send a batch of attachments as one message per file. -->
     <string name="screen_labs_enable_send_media_as_separate_messages">"A message per picture"</string>
     <string name="screen_labs_enable_send_media_as_separate_messages_description">"A batch of pictures leaves as one message per picture, which every client can render, and each one can be deleted or forwarded on its own. Turn this off, and turn on \"Gallery messages\" in the Element Labs section, to send the batch as a single collage instead: prettier here, but a client without MSC4274 support (element-web among them) shows text instead of the pictures."</string>

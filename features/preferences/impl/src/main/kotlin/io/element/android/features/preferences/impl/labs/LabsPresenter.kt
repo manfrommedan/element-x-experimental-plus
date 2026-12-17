@@ -130,6 +130,8 @@ class LabsPresenter(
         return enabledFeatures.map { enabledFeature ->
             key(enabledFeature.feature.key) {
                 val title = when (enabledFeature.feature) {
+                    FeatureFlags.VideoNotes -> stringProvider.getString(R.string.screen_labs_enable_video_notes)
+                    FeatureFlags.ProximityEarpiecePlayback -> stringProvider.getString(R.string.screen_labs_enable_proximity_earpiece)
                     FeatureFlags.Threads -> stringProvider.getString(R.string.screen_labs_enable_threads)
                     FeatureFlags.PhoneVoiceLayout ->
                         stringProvider.getString(R.string.screen_labs_enable_phone_voice_layout)
@@ -154,6 +156,8 @@ class LabsPresenter(
                     else -> enabledFeature.feature.title
                 }
                 val description = when (enabledFeature.feature) {
+                    FeatureFlags.VideoNotes -> stringProvider.getString(R.string.screen_labs_enable_video_notes_description)
+                    FeatureFlags.ProximityEarpiecePlayback -> stringProvider.getString(R.string.screen_labs_enable_proximity_earpiece_description)
                     FeatureFlags.Threads -> stringProvider.getString(R.string.screen_labs_enable_threads_description)
                     FeatureFlags.PhoneVoiceLayout ->
                         stringProvider.getString(R.string.screen_labs_enable_phone_voice_layout_description)

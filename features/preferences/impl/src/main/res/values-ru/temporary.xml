@@ -13,6 +13,10 @@
     <!-- Labs-тумблер: голосовой звонок один на один в стиле телефона. -->
     <string name="screen_labs_enable_phone_voice_layout">"Классический стиль голосовых звонков"</string>
     <string name="screen_labs_enable_phone_voice_layout_description">"Телефонный стиль для голосовых звонков 1:1."</string>
+    <string name="screen_labs_enable_video_notes">"Видеосообщения"</string>
+    <string name="screen_labs_enable_video_notes_description">"Записывайте и смотрите видеосообщения MSC4546 в кружках. Выключите, чтобы вернуться к голосовой записи и обычным видео."</string>
+    <string name="screen_labs_enable_proximity_earpiece">"Прослушивание через разговорный динамик"</string>
+    <string name="screen_labs_enable_proximity_earpiece_description">"Переключать голосовые и видеосообщения на разговорный динамик, когда вы подносите телефон к уху."</string>
     <!-- Labs-тумблер: отправлять батч вложений по сообщению на файл. -->
     <string name="screen_labs_enable_send_media_as_separate_messages">"Сообщение на каждую картинку"</string>
     <string name="screen_labs_enable_send_media_as_separate_messages_description">"Пачка картинок уходит по сообщению на картинку: так её видит любой клиент, и каждую можно удалить или переслать отдельно. Выключи это и включи «Галереи» в разделе «Element Labs», чтобы пачка ушла одним коллажем: у нас красивее, но клиент без поддержки MSC4274, включая element-web, покажет текст вместо картинок."</string>
