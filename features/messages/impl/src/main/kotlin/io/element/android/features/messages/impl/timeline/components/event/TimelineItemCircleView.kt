@@ -170,6 +170,10 @@ private fun TimelineItemCircleViewContent(
                         }
                     },
                     update = { playerView ->
+                        playerView.setOnLongClickListener {
+                            onLongClick?.invoke()
+                            true
+                        }
                         state.eventSink(CircleMessageEvent.BindPlayerView(playerView))
                     },
                     onRelease = { playerView ->
