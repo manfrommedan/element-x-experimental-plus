@@ -35,6 +35,7 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVideoContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVoiceContent
+import io.element.android.features.messages.impl.timeline.model.event.captionOrNull
 import io.element.android.features.messages.impl.timeline.model.event.captionTreeOrNull
 import io.element.android.features.messages.test.timeline.FakeHtmlConverterProvider
 import io.element.android.features.messages.test.timeline.FakeTextPillificator
@@ -503,6 +504,20 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             formattedFileSize = "0 Bytes",
         )
         assertThat(result).isEqualTo(expected)
+    }
+
+    @Test
+    fun `test CircleMessageType keeps its caption`() = runTest {
+        val sut = createTimelineItemContentMessageFactory(
+            featureFlagService = FakeFeatureFlagService(mapOf(FeatureFlags.VideoNotes.key to true)),
+        )
+        val result = sut.create(
+            content = createMessageContent(type = CircleMessageType("filename", "A caption", null, MediaSource("url"), null)),
+            senderId = A_USER_ID,
+            senderProfile = aProfileDetails(),
+            eventId = AN_EVENT_ID,
+        )
+        assertThat(result.captionOrNull()).isEqualTo("A caption")
     }
 
     @Test
