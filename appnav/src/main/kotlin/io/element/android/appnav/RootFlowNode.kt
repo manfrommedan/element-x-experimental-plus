@@ -666,17 +666,22 @@ class RootFlowNode(
     private fun onPreviewSharedMedia(sessionId: SessionId, roomId: RoomId, shareIntentData: ShareIntentData.Uris) {
         backstack.pop()
         lifecycleScope.launch {
-            val loggedInFlowNode = attachSession(sessionId)
-            val roomFlowNode = loggedInFlowNode.attachRoom(roomId.toRoomIdOrAlias(), clearBackstack = false)
-            roomFlowNode.attachSharedMedia(
-                media = shareIntentData.uris.map { uriToShare ->
-                    MessagesEntryPoint.SharedMedia(
-                        uri = uriToShare.uri,
-                        mimeType = uriToShare.mimeType,
-                    )
-                },
-                initialCaption = shareIntentData.text,
-            )
+            runCatching {
+                val loggedInFlowNode = attachSession(sessionId)
+                val roomFlowNode = loggedInFlowNode.attachRoom(roomId.toRoomIdOrAlias(), clearBackstack = false)
+                roomFlowNode.attachSharedMedia(
+                    media = shareIntentData.uris.map { uriToShare ->
+                        MessagesEntryPoint.SharedMedia(
+                            uri = uriToShare.uri,
+                            mimeType = uriToShare.mimeType,
+                        )
+                    },
+                    initialCaption = shareIntentData.text,
+                )
+            }.onFailure { error ->
+                Timber.w(error, "Direct-share target room is unavailable; showing room selection")
+                backstack.push(NavTarget.IncomingShare(sessionId, shareIntentData))
+            }
         }
     }
 
