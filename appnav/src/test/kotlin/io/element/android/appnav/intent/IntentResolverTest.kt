@@ -19,6 +19,7 @@ import io.element.android.features.share.api.ShareIntentData
 import io.element.android.features.share.api.UriToShare
 import io.element.android.features.share.test.FakeShareIntentHandler
 import io.element.android.libraries.deeplink.api.DeeplinkData
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.test.AN_EVENT_ID
@@ -269,6 +270,23 @@ class IntentResolverTest : RobolectricTest() {
         }
         val result = sut.resolve(intent)
         assertThat(result).isEqualTo(ResolvedIntent.IncomingShare(shareIntentData))
+    }
+
+    @Test
+    fun `test incoming share keeps the direct-share target room`() {
+        val shareIntentData = ShareIntentData.PlainText("Hello")
+        val sut = createIntentResolver(
+            oAuthIntentResolverResult = { null },
+            onIncomingShareIntent = { shareIntentData },
+        )
+        val intent = Intent(RuntimeEnvironment.getApplication(), Activity::class.java).apply {
+            action = Intent.ACTION_SEND
+            putExtra(Intent.EXTRA_SHORTCUT_ID, "@user:example.org-!room:example.org")
+        }
+        val result = sut.resolve(intent)
+        assertThat(result).isEqualTo(
+            ResolvedIntent.IncomingShare(shareIntentData, RoomId("!room:example.org")),
+        )
     }
 
     @Test

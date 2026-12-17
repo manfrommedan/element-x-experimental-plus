@@ -54,8 +54,8 @@ import io.element.android.appnav.verification.OtherSessionVerificationNode
 import io.element.android.features.announcement.api.AnnouncementService
 import io.element.android.features.login.api.LoginParams
 import io.element.android.features.login.api.accesscontrol.AccountProviderAccessControl
-import io.element.android.features.rageshake.api.bugreport.BugReportEntryPoint
 import io.element.android.features.messages.api.MessagesEntryPoint
+import io.element.android.features.rageshake.api.bugreport.BugReportEntryPoint
 import io.element.android.features.share.api.ShareEntryPoint
 import io.element.android.features.share.api.ShareIntentData
 import io.element.android.features.signedout.api.SignedOutEntryPoint
@@ -433,6 +433,7 @@ class RootFlowNode(
         @Parcelize data class IncomingShare(
             val sessionId: SessionId,
             val shareIntentData: ShareIntentData,
+            val targetRoomId: RoomId? = null,
         ) : NavTarget
 
         @Parcelize data class OtherAccountIncomingVerificationRequest(
@@ -551,20 +552,7 @@ class RootFlowNode(
                         roomId: RoomId,
                         shareIntentData: ShareIntentData.Uris,
                     ) {
-                        backstack.pop()
-                        lifecycleScope.launch {
-                            val loggedInFlowNode = attachSession(sessionId)
-                            val roomFlowNode = loggedInFlowNode.attachRoom(roomId.toRoomIdOrAlias(), clearBackstack = false)
-                            roomFlowNode.attachSharedMedia(
-                                media = shareIntentData.uris.map { uriToShare ->
-                                    MessagesEntryPoint.SharedMedia(
-                                        uri = uriToShare.uri,
-                                        mimeType = uriToShare.mimeType,
-                                    )
-                                },
-                                initialCaption = shareIntentData.text,
-                            )
-                        }
+                        onPreviewSharedMedia(sessionId, roomId, shareIntentData)
                     }
 
                     override fun onCancel() {
@@ -642,7 +630,7 @@ class RootFlowNode(
             is ResolvedIntent.Login -> onLoginLink(resolvedIntent.params)
             is ResolvedIntent.OAuth -> onOAuthAction(resolvedIntent.oAuthAction)
             is ResolvedIntent.Permalink -> navigateTo(resolvedIntent.permalinkData)
-            is ResolvedIntent.IncomingShare -> onIncomingShare(resolvedIntent.shareIntentData)
+            is ResolvedIntent.IncomingShare -> onIncomingShare(resolvedIntent.shareIntentData, resolvedIntent.targetRoomId)
         }
     }
 
@@ -675,7 +663,24 @@ class RootFlowNode(
         }
     }
 
-    private suspend fun onIncomingShare(shareIntentData: ShareIntentData) {
+    private fun onPreviewSharedMedia(sessionId: SessionId, roomId: RoomId, shareIntentData: ShareIntentData.Uris) {
+        backstack.pop()
+        lifecycleScope.launch {
+            val loggedInFlowNode = attachSession(sessionId)
+            val roomFlowNode = loggedInFlowNode.attachRoom(roomId.toRoomIdOrAlias(), clearBackstack = false)
+            roomFlowNode.attachSharedMedia(
+                media = shareIntentData.uris.map { uriToShare ->
+                    MessagesEntryPoint.SharedMedia(
+                        uri = uriToShare.uri,
+                        mimeType = uriToShare.mimeType,
+                    )
+                },
+                initialCaption = shareIntentData.text,
+            )
+        }
+    }
+
+    private suspend fun onIncomingShare(shareIntentData: ShareIntentData, targetRoomId: RoomId?) {
         // Is there a session already?
         val latestSessionId = sessionStore.getLatestSessionId()
         if (latestSessionId == null) {
@@ -687,7 +692,11 @@ class RootFlowNode(
             // The incoming share does not belong to the current session: in case of multiple accounts, the user can switch account
             // from the room select screen, and the share is kept if the current session is signed out in the meantime.
             attachSession(latestSessionId).waitForHome()
-            backstack.push(NavTarget.IncomingShare(latestSessionId, shareIntentData))
+            if (targetRoomId != null && shareIntentData is ShareIntentData.Uris && shareIntentData.uris.isNotEmpty()) {
+                onPreviewSharedMedia(latestSessionId, targetRoomId, shareIntentData)
+            } else {
+                backstack.push(NavTarget.IncomingShare(latestSessionId, shareIntentData))
+            }
         }
     }
 

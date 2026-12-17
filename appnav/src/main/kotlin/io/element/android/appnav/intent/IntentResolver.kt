@@ -16,6 +16,7 @@ import io.element.android.features.share.api.ShareIntentData
 import io.element.android.features.share.api.ShareIntentHandler
 import io.element.android.libraries.deeplink.api.DeeplinkData
 import io.element.android.libraries.deeplink.api.DeeplinkParser
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.oauth.api.OAuthAction
@@ -27,7 +28,10 @@ sealed interface ResolvedIntent {
     data class OAuth(val oAuthAction: OAuthAction) : ResolvedIntent
     data class Permalink(val permalinkData: PermalinkData) : ResolvedIntent
     data class Login(val params: LoginParams) : ResolvedIntent
-    data class IncomingShare(val shareIntentData: ShareIntentData) : ResolvedIntent
+    data class IncomingShare(
+        val shareIntentData: ShareIntentData,
+        val targetRoomId: RoomId? = null,
+    ) : ResolvedIntent
 }
 
 @Inject
@@ -66,7 +70,11 @@ class IntentResolver(
 
         if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             val data = shareIntentHandler.handleIncomingShareIntent(intent) ?: return null
-            return ResolvedIntent.IncomingShare(data)
+            val targetRoomId = intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
+                ?.substringAfter('-', missingDelimiterValue = "")
+                ?.takeIf { it.startsWith("!") }
+                ?.let(::RoomId)
+            return ResolvedIntent.IncomingShare(data, targetRoomId)
         }
 
         // Unknown intent
