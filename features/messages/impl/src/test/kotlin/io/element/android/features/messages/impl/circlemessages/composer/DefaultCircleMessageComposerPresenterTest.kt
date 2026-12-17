@@ -14,9 +14,9 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.features.messages.api.timeline.circlemessages.composer.CircleMessageComposerEvent
 import io.element.android.features.messages.api.timeline.circlemessages.composer.CircleMessageComposerState
 import io.element.android.features.messages.test.FakeMessageComposerContext
+import io.element.android.libraries.audio.test.FakeAudioFocus
 import io.element.android.libraries.circlerecorder.test.FakeCircleRecorder
 import io.element.android.libraries.matrix.api.timeline.Timeline
-import io.element.android.libraries.audio.test.FakeAudioFocus
 import io.element.android.libraries.mediaupload.test.FakeMediaSender
 import io.element.android.libraries.permissions.api.aPermissionsState
 import io.element.android.libraries.permissions.test.FakePermissionsPresenter
@@ -118,6 +118,7 @@ class DefaultCircleMessageComposerPresenterTest {
             awaitItem().eventSink(CircleMessageComposerEvent.Start)
             awaitItem().eventSink(CircleMessageComposerEvent.Stop)
             advanceUntilIdle()
+            expectMostRecentItem().eventSink(CircleMessageComposerEvent.SendRecording)
             expectMostRecentItem().eventSink(CircleMessageComposerEvent.Start)
             advanceUntilIdle()
             startRecordResult.assertions().isCalledOnce()
@@ -149,6 +150,7 @@ class DefaultCircleMessageComposerPresenterTest {
         presenter.test {
             awaitItem().eventSink(CircleMessageComposerEvent.Start)
             awaitItem().eventSink(CircleMessageComposerEvent.Stop)
+            expectMostRecentItem().eventSink(CircleMessageComposerEvent.SendRecording)
             val failureState = awaitUntil { it.showSendFailureDialog }
             assertThat(sendAttempts).isEqualTo(1)
             deleteRecordingResult.assertions().isNeverCalled()
@@ -160,6 +162,32 @@ class DefaultCircleMessageComposerPresenterTest {
             assertThat(sendAttempts).isEqualTo(2)
             deleteRecordingResult.assertions().isCalledOnce()
             cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - finished recording waits for confirmation and can be deleted`() = runTest {
+        val deleteRecordingResult = lambdaRecorder<Unit> { }
+        val sendCircleMessageResult = lambdaRecorder<Result<Unit>>(ensureNeverCalled = true) { Result.success(Unit) }
+        val presenter = createPresenter(
+            circleRecorder = FakeCircleRecorder(
+                recordingDuration = 2.seconds,
+                startRecordResult = {},
+                stopRecordResult = {},
+                deleteRecordingResult = deleteRecordingResult,
+            ),
+            sendCircleMessageResult = sendCircleMessageResult,
+        )
+        presenter.test {
+            awaitItem().eventSink(CircleMessageComposerEvent.Start)
+            awaitItem().eventSink(CircleMessageComposerEvent.Stop)
+            val pendingState = awaitUntil { it.pendingRecording != null }
+            sendCircleMessageResult.assertions().isNeverCalled()
+
+            pendingState.eventSink(CircleMessageComposerEvent.DeleteRecording)
+            awaitUntil { it.pendingRecording == null }
+            deleteRecordingResult.assertions().isCalledOnce()
+            sendCircleMessageResult.assertions().isNeverCalled()
         }
     }
 

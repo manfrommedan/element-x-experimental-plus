@@ -116,14 +116,11 @@ class DefaultCircleMessageComposerPresenter(
             isSending = true
         }
 
-        LaunchedEffect(recorderState, isSending) {
+        LaunchedEffect(recorderState) {
             val finished = recorderState as? CircleRecorderState.Finished ?: return@LaunchedEffect
-            if (isSending || finished.file == lastAttemptedFile) return@LaunchedEffect
             if (finished.duration < MIN_USABLE_DURATION) {
                 circleRecorder.deleteRecording()
-                return@LaunchedEffect
             }
-            sendFinishedRecording(finished)
         }
 
         fun handleLifecycleEvent(event: Lifecycle.Event) {
@@ -160,6 +157,15 @@ class DefaultCircleMessageComposerPresenter(
                 }
                 CircleMessageComposerEvent.Cancel -> {
                     localCoroutineScope.cancelRecording()
+                }
+                CircleMessageComposerEvent.SendRecording -> {
+                    val finished = recorderState as? CircleRecorderState.Finished ?: return
+                    sendFinishedRecording(finished)
+                }
+                CircleMessageComposerEvent.DeleteRecording -> {
+                    lastAttemptedFile = null
+                    lastFinishedRecording = null
+                    localCoroutineScope.launch { circleRecorder.deleteRecording() }
                 }
                 CircleMessageComposerEvent.FlipCamera -> {
                     useFrontCamera = !useFrontCamera
@@ -204,6 +210,7 @@ class DefaultCircleMessageComposerPresenter(
             keepScreenOn = keepScreenOn,
             recordingProgress = (elapsedTime / CircleRecorder.MAX_RECORDING_DURATION).toFloat().coerceIn(0f, 1f),
             remainingSeconds = (CircleRecorder.MAX_RECORDING_DURATION - elapsedTime).inWholeSeconds.coerceAtLeast(0).toInt(),
+            pendingRecording = (recorderState as? CircleRecorderState.Finished)?.takeIf { !isSending },
             eventSink = ::handleEvent,
         )
     }

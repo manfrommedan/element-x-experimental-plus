@@ -74,6 +74,7 @@ import io.element.android.features.messages.impl.actionlist.ActionListView
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.circlemessages.composer.CircleMessageAudioPermissionRationaleDialog
 import io.element.android.features.messages.impl.circlemessages.composer.CircleMessageCameraPermissionRationaleDialog
+import io.element.android.features.messages.impl.circlemessages.composer.CircleMessagePreviewDialog
 import io.element.android.features.messages.impl.circlemessages.composer.CircleMessageRecordingOverlay
 import io.element.android.features.messages.impl.circlemessages.composer.CircleMessageSendingFailedDialog
 import io.element.android.features.messages.impl.crypto.identity.IdentityChangeStateView
@@ -500,6 +501,17 @@ fun MessagesView(
                 CircleMessageRecordingOverlay(
                     modifier = Modifier.zIndex(1f),
                     state = state.circleMessageComposerState,
+                )
+            }
+            state.circleMessageComposerState.pendingRecording?.let { recording ->
+                CircleMessagePreviewDialog(
+                    recording = recording,
+                    onSend = {
+                        state.circleMessageComposerState.eventSink(CircleMessageComposerEvent.SendRecording)
+                    },
+                    onDelete = {
+                        state.circleMessageComposerState.eventSink(CircleMessageComposerEvent.DeleteRecording)
+                    },
                 )
             }
             }

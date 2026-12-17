@@ -19,6 +19,7 @@ dependencies {
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.matrix.api)
+    api(projects.libraries.circlerecorder.api)
     api(libs.androidx.camera.view)
     api(projects.libraries.textcomposer.impl)
 }

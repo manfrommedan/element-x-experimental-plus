@@ -8,6 +8,7 @@
 package io.element.android.features.messages.api.timeline.circlemessages.composer
 
 import androidx.compose.runtime.Stable
+import io.element.android.libraries.circlerecorder.api.CircleRecorderState
 
 @Stable
 data class CircleMessageComposerState(
@@ -20,5 +21,6 @@ data class CircleMessageComposerState(
     val keepScreenOn: Boolean,
     val recordingProgress: Float = 0f,
     val remainingSeconds: Int = 60,
+    val pendingRecording: CircleRecorderState.Finished? = null,
     val eventSink: (CircleMessageComposerEvent) -> Unit,
 )

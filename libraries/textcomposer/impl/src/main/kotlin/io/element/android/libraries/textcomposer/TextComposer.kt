@@ -814,6 +814,11 @@ private fun ComposerMediaModePager(
         userScrollEnabled = false,
         modifier = Modifier
             .size(24.dp)
+            .clickable(enabled = enabled) {
+                latestOnChange(
+                    if (latestMode == ComposerMediaMode.Circle) ComposerMediaMode.Voice else ComposerMediaMode.Circle
+                )
+            }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 var totalDrag = 0f
