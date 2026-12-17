@@ -11,6 +11,7 @@ package io.element.android.features.call.impl.ui
 import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
@@ -78,7 +80,14 @@ class ElementCallActivity :
 
     private lateinit var presenter: Presenter<CallScreenState>
 
+    private data class PendingPermissionRequest(
+        val permissions: Array<String>,
+        val callback: RequestPermissionCallback,
+    )
+
     private var requestPermissionCallback: RequestPermissionCallback? = null
+
+    private val pendingPermissionRequests = ArrayDeque<PendingPermissionRequest>()
 
     private val requestPermissionsLauncher = registerPermissionResultLauncher()
 
@@ -162,8 +171,7 @@ class ElementCallActivity :
                         consoleMessageLogger.log("ElementCall", it)
                     },
                     requestPermissions = { permissions, callback ->
-                        requestPermissionCallback = callback
-                        requestPermissionsLauncher.launch(permissions)
+                        handleWebViewPermissionRequest(permissions, callback)
                     }
                 )
             }
@@ -264,24 +272,62 @@ class ElementCallActivity :
         }
     }
 
+    private fun handleWebViewPermissionRequest(
+        permissions: Array<String>,
+        callback: RequestPermissionCallback,
+    ) {
+        // Fast path: when Android already holds all requested permissions, grant the
+        // WebView request immediately without round-tripping through ActivityResult.
+        // Concurrent getUserMedia calls (e.g. mic + camera opened in parallel by
+        // LocalMedia) otherwise race over the single ActivityResultLauncher and drop
+        // one of the callbacks, leaving the camera permanently stuck until restart.
+        if (permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
+            callback(mapAndroidPermissionsToWebKit(permissions))
+            return
+        }
+        pendingPermissionRequests.addLast(PendingPermissionRequest(permissions, callback))
+        if (requestPermissionCallback == null) {
+            launchNextPermissionRequest()
+        }
+    }
+
+    private fun launchNextPermissionRequest() {
+        while (pendingPermissionRequests.isNotEmpty()) {
+            val next = pendingPermissionRequests.removeFirst()
+            if (next.permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
+                next.callback(mapAndroidPermissionsToWebKit(next.permissions))
+                continue
+            }
+            requestPermissionCallback = next.callback
+            requestPermissionsLauncher.launch(next.permissions)
+            return
+        }
+    }
+
+    private fun mapAndroidPermissionsToWebKit(permissions: Array<String>): Array<String> {
+        return permissions.mapNotNull { permission ->
+            when (permission) {
+                Manifest.permission.CAMERA -> PermissionRequest.RESOURCE_VIDEO_CAPTURE
+                Manifest.permission.RECORD_AUDIO -> PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                else -> null
+            }
+        }.toTypedArray()
+    }
+
     private fun registerPermissionResultLauncher(): ActivityResultLauncher<Array<String>> {
         return registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
         ) { permissions ->
-            val callback = requestPermissionCallback ?: return@registerForActivityResult
-            val permissionsToGrant = mutableListOf<String>()
-            permissions.forEach { (permission, granted) ->
-                if (granted) {
-                    val webKitPermission = when (permission) {
-                        Manifest.permission.CAMERA -> PermissionRequest.RESOURCE_VIDEO_CAPTURE
-                        Manifest.permission.RECORD_AUDIO -> PermissionRequest.RESOURCE_AUDIO_CAPTURE
-                        else -> return@forEach
-                    }
-                    permissionsToGrant.add(webKitPermission)
-                }
-            }
-            callback(permissionsToGrant.toTypedArray())
+            val callback = requestPermissionCallback
             requestPermissionCallback = null
+            if (callback != null) {
+                val grantedAndroidPermissions = permissions
+                    .filterValues { granted -> granted }
+                    .keys
+                    .toTypedArray()
+                callback(mapAndroidPermissionsToWebKit(grantedAndroidPermissions))
+            }
+            launchNextPermissionRequest()
         }
     }
 
