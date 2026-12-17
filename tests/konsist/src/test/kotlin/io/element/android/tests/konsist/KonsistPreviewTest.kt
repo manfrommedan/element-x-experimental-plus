@@ -118,20 +118,6 @@ class KonsistPreviewTest {
         "MessagesViewWithIdentityChangePreview",
         "PendingMemberRowWithLongNamePreview",
         "PinUnlockViewInAppPreview",
-        "PollAnswerViewDisclosedNotSelectedPreview",
-        "PollAnswerViewDisclosedSelectedPreview",
-        "PollAnswerViewEndedSelectedPreview",
-        "PollAnswerViewEndedWinnerNotSelectedPreview",
-        "PollAnswerViewEndedWinnerSelectedPreview",
-        "PollAnswerViewUndisclosedNotSelectedPreview",
-        "PollAnswerViewUndisclosedSelectedPreview",
-        "PollContentViewCreatorEditablePreview",
-        "PollContentViewCreatorEndedPreview",
-        "PollContentViewCreatorPreview",
-        "PollContentViewDisclosedPreview",
-        "PollContentViewEndedPreview",
-        "PollContentViewMultipleSelectionPreview",
-        "PollContentViewUndisclosedPreview",
         "ProgressDialogWithContentPreview",
         "ProgressDialogWithTextAndContentPreview",
         "ReadReceiptBottomSheetPreview",
@@ -211,10 +197,8 @@ class KonsistPreviewTest {
             .functions()
             .withAllAnnotationsOf(PreviewsDayNight::class)
             .withName(previewNameExceptions)
-            .let {
-                it.forEach { function ->
-                    names.remove(function.name)
-                }
+            .forEach { function ->
+                names.remove(function.name)
             }
         assertThat(names).isEmpty()
     }

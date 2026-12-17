@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -34,7 +35,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -47,10 +50,18 @@ import io.element.android.features.messages.impl.timeline.components.event.Timel
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.TimelineItemSelectionData
 import io.element.android.features.messages.impl.timeline.model.event.RtcNotificationState
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEncryptedContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContentWithAttachment
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemGalleryContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemLegacyCallInviteContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemLocationContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemPollContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemRedactedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemRtcNotificationContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemStateContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextBasedContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemUnknownContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemVoiceContent
 import io.element.android.features.messages.impl.timeline.model.event.isBulkSelectable
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
@@ -67,12 +78,159 @@ import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.libraries.ui.utils.a11y.isTalkbackActive
 import io.element.android.wysiwyg.link.Link
 import kotlinx.collections.immutable.ImmutableSet
+import java.util.Locale
 import kotlin.time.DurationUnit
 
 internal val SELECTION_COLUMN_WIDTH = 36.dp
 
 @Composable
 internal fun TimelineItemRow(
+    timelineItem: TimelineItem,
+    timelineMode: Timeline.Mode,
+    timelineRoomInfo: TimelineRoomInfo,
+    isLastOutgoingMessage: Boolean,
+    timelineProtectionState: TimelineProtectionState,
+    focusedEventId: EventId?,
+    displayThreadSummaries: Boolean,
+    selectionData: TimelineItemSelectionData = TimelineItemSelectionData(),
+    onUserDataClick: (MatrixUser) -> Unit,
+    onLinkClick: (Link) -> Unit,
+    onLinkLongClick: (Link) -> Unit,
+    onContentClick: (TimelineItem.Event) -> Unit,
+    onGalleryItemClick: (TimelineItem.Event, Int) -> Unit,
+    onLongClick: (TimelineItem.Event) -> Unit,
+    inReplyToClick: (EventId) -> Unit,
+    onReactionClick: (key: String, TimelineItem.Event) -> Unit,
+    onReactionLongClick: (key: String, TimelineItem.Event) -> Unit,
+    onMoreReactionsClick: (TimelineItem.Event) -> Unit,
+    onReadReceiptClick: (TimelineItem.Event) -> Unit,
+    onJoinCallClick: (isAudioCall: Boolean) -> Unit,
+    onSwipeToReply: (TimelineItem.Event) -> Unit,
+    eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    animateSizeChanges: Boolean = true,
+    selectedEventIds: ImmutableSet<EventId>? = null,
+    eventContentView: @Composable (TimelineItem.Event, Modifier, (ContentAvoidingLayoutData) -> Unit) -> Unit =
+        { event, contentModifier, onContentLayoutChange ->
+            TimelineItemEventContentView(
+                eventId = event.eventId,
+                content = event.content,
+                timelineProtectionState = timelineProtectionState,
+                isMine = event.isMine,
+                onContentClick = { onContentClick(event) },
+                onGalleryItemClick = { index -> onGalleryItemClick(event, index) },
+                onLongClick = { onLongClick(event) },
+                onLinkClick = onLinkClick,
+                onLinkLongClick = onLinkLongClick,
+                eventSink = eventSink,
+                modifier = contentModifier,
+                onContentLayoutChange = onContentLayoutChange,
+                localSendState = event.localSendState,
+                transactionId = event.transactionId,
+            )
+        },
+) {
+    val isSelectionModeActive = selectionData.isSelectionModeActive
+    val backgroundModifier = when {
+        timelineItem.isEvent(focusedEventId) && !isSelectionModeActive -> {
+            val focusedEventOffset =
+                if ((timelineItem as? TimelineItem.Event)?.showSenderInformation == true) {
+                    14.dp
+                } else {
+                    2.dp
+                }
+            Modifier.focusedEvent(focusedEventOffset)
+        }
+        else -> {
+            Modifier
+        }
+    }
+    val selectableEvent = (timelineItem as? TimelineItem.Event)?.takeIf { selectionData.canBeSelected }
+    val bulkSelectableEvent = (timelineItem as? TimelineItem.Event)?.takeIf {
+        it.eventId != null && selectedEventIds != null && it.content.isBulkSelectable()
+    }
+    val isBulkSelected = bulkSelectableEvent != null && bulkSelectableEvent.eventId in selectedEventIds.orEmpty()
+    val selectionTint = if (isBulkSelected) {
+        Modifier.background(ElementTheme.colors.bgAccentSelected)
+    } else {
+        Modifier
+    }
+    val selectionClick = if (bulkSelectableEvent != null) {
+        // While selecting, a tap anywhere on the row toggles it. We intercept in the Initial
+        // pass and consume the up, so inner content handlers (notably opening the media viewer
+        // for an image) never steal the tap and drop us out of selection. A drag still scrolls:
+        // movement cancels waitForUpOrCancellation, so nothing is consumed.
+        Modifier.pointerInput(bulkSelectableEvent.eventId) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
+                if (up != null) {
+                    up.consume()
+                    onContentClick(bulkSelectableEvent)
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+    Box(modifier = modifier.then(backgroundModifier).then(selectionTint).then(selectionClick)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            AnimatedVisibility(
+                visible = bulkSelectableEvent != null,
+                enter = fadeIn(tween(150)) + expandHorizontally(tween(180)),
+                exit = fadeOut(tween(120)) + shrinkHorizontally(tween(150)),
+            ) {
+                SelectionIndicator(checked = isBulkSelected)
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                TimelineItemRowContent(
+                    modifier = Modifier.fillMaxWidth(),
+                    selectionData = selectionData,
+                    timelineItem = timelineItem,
+                    timelineMode = timelineMode,
+                    timelineRoomInfo = timelineRoomInfo,
+                    timelineProtectionState = timelineProtectionState,
+                    isLastOutgoingMessage = isLastOutgoingMessage,
+                    focusedEventId = focusedEventId,
+                    displayThreadSummaries = displayThreadSummaries,
+                    onUserDataClick = onUserDataClick,
+                    onLinkClick = onLinkClick,
+                    onLinkLongClick = onLinkLongClick,
+                    onContentClick = onContentClick,
+                    onGalleryItemClick = onGalleryItemClick,
+                    onLongClick = onLongClick,
+                    inReplyToClick = inReplyToClick,
+                    onReactionClick = onReactionClick,
+                    onReactionLongClick = onReactionLongClick,
+                    onMoreReactionsClick = onMoreReactionsClick,
+                    onReadReceiptClick = onReadReceiptClick,
+                    onJoinCallClick = onJoinCallClick,
+                    onSwipeToReply = onSwipeToReply,
+                    eventSink = eventSink,
+                    animateSizeChanges = animateSizeChanges,
+                    eventContentView = eventContentView,
+                )
+            }
+        }
+        if (isSelectionModeActive) {
+            // In selection mode the whole row toggles selection.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable(enabled = selectionData.canBeSelected, role = Role.Checkbox) {
+                        if (selectableEvent != null) {
+                            onContentClick(selectableEvent)
+                        }
+                    }
+                    .semantics { hideFromAccessibility() }
+            )
+        }
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun TimelineItemRowContent(
     timelineItem: TimelineItem,
     timelineMode: Timeline.Mode,
     timelineRoomInfo: TimelineRoomInfo,
@@ -96,126 +254,7 @@ internal fun TimelineItemRow(
     eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
     modifier: Modifier = Modifier,
     selectionData: TimelineItemSelectionData = TimelineItemSelectionData(),
-    selectedEventIds: ImmutableSet<EventId>? = null,
-    eventContentView: @Composable (TimelineItem.Event, Modifier, (ContentAvoidingLayoutData) -> Unit) -> Unit =
-        { event, contentModifier, onContentLayoutChange ->
-            TimelineItemEventContentView(
-                eventId = event.eventId,
-                content = event.content,
-                timelineProtectionState = timelineProtectionState,
-                isMine = event.isMine,
-                onContentClick = { onContentClick(event) },
-                onGalleryItemClick = { index -> onGalleryItemClick(event, index) },
-                onLongClick = { onLongClick(event) },
-                onLinkClick = onLinkClick,
-                onLinkLongClick = onLinkLongClick,
-                eventSink = eventSink,
-                modifier = contentModifier,
-                onContentLayoutChange = onContentLayoutChange,
-                localSendState = event.localSendState,
-                transactionId = event.transactionId,
-            )
-        },
-) {
-    val backgroundModifier = if (timelineItem.isEvent(focusedEventId)) {
-        val focusedEventOffset = if ((timelineItem as? TimelineItem.Event)?.showSenderInformation == true) {
-            14.dp
-        } else {
-            2.dp
-        }
-        Modifier.focusedEvent(focusedEventOffset)
-    } else {
-        Modifier
-    }
-    val selectableEvent = (timelineItem as? TimelineItem.Event)?.takeIf {
-        it.eventId != null && selectedEventIds != null && it.content.isBulkSelectable()
-    }
-    val isSelected = selectableEvent != null && selectableEvent.eventId in selectedEventIds.orEmpty()
-    val selectionTint = if (isSelected) {
-        Modifier.background(ElementTheme.colors.bgAccentSelected)
-    } else {
-        Modifier
-    }
-    val selectionClick = if (selectableEvent != null) {
-        // While selecting, a tap anywhere on the row toggles it. We intercept in the Initial
-        // pass and consume the up, so inner content handlers (notably opening the media viewer
-        // for an image) never steal the tap and drop us out of selection. A drag still scrolls:
-        // movement cancels waitForUpOrCancellation, so nothing is consumed.
-        Modifier.pointerInput(selectableEvent.eventId) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val up = waitForUpOrCancellation(pass = PointerEventPass.Initial)
-                if (up != null) {
-                    up.consume()
-                    onContentClick(selectableEvent)
-                }
-            }
-        }
-    } else {
-        Modifier
-    }
-    Box(modifier = modifier.then(backgroundModifier).then(selectionTint).then(selectionClick)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            AnimatedVisibility(
-                visible = selectableEvent != null,
-                enter = fadeIn(tween(150)) + expandHorizontally(tween(180)),
-                exit = fadeOut(tween(120)) + shrinkHorizontally(tween(150)),
-            ) {
-                SelectionIndicator(checked = isSelected)
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                TimelineItemRowContent(
-                    timelineItem = timelineItem,
-                    timelineMode = timelineMode,
-                    timelineRoomInfo = timelineRoomInfo,
-                    isLastOutgoingMessage = isLastOutgoingMessage,
-                    timelineProtectionState = timelineProtectionState,
-                    focusedEventId = focusedEventId,
-                    displayThreadSummaries = displayThreadSummaries,
-                    onUserDataClick = onUserDataClick,
-                    onLinkClick = onLinkClick,
-                    onLinkLongClick = onLinkLongClick,
-                    onContentClick = onContentClick,
-                    onLongClick = onLongClick,
-                    inReplyToClick = inReplyToClick,
-                    onReactionClick = onReactionClick,
-                    onReactionLongClick = onReactionLongClick,
-                    onMoreReactionsClick = onMoreReactionsClick,
-                    onReadReceiptClick = onReadReceiptClick,
-                    onSwipeToReply = onSwipeToReply,
-                    onGalleryItemClick = onGalleryItemClick,
-                    onJoinCallClick = onJoinCallClick,
-                    eventSink = eventSink,
-                    eventContentView = eventContentView,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimelineItemRowContent(
-    timelineItem: TimelineItem,
-    timelineMode: Timeline.Mode,
-    timelineRoomInfo: TimelineRoomInfo,
-    isLastOutgoingMessage: Boolean,
-    timelineProtectionState: TimelineProtectionState,
-    focusedEventId: EventId?,
-    displayThreadSummaries: Boolean,
-    onUserDataClick: (MatrixUser) -> Unit,
-    onLinkClick: (Link) -> Unit,
-    onLinkLongClick: (Link) -> Unit,
-    onContentClick: (TimelineItem.Event) -> Unit,
-    onLongClick: (TimelineItem.Event) -> Unit,
-    inReplyToClick: (EventId) -> Unit,
-    onReactionClick: (key: String, TimelineItem.Event) -> Unit,
-    onReactionLongClick: (key: String, TimelineItem.Event) -> Unit,
-    onMoreReactionsClick: (TimelineItem.Event) -> Unit,
-    onReadReceiptClick: (TimelineItem.Event) -> Unit,
-    onSwipeToReply: (TimelineItem.Event) -> Unit,
-    onGalleryItemClick: (TimelineItem.Event, Int) -> Unit,
-    onJoinCallClick: (isAudioCall: Boolean) -> Unit,
-    eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
+    animateSizeChanges: Boolean = true,
     eventContentView: @Composable (TimelineItem.Event, Modifier, (ContentAvoidingLayoutData) -> Unit) -> Unit,
 ) {
     Box {
@@ -264,13 +303,25 @@ private fun TimelineItemRowContent(
                                 )
                         }
                     }
-                    else -> {
+                    is TimelineItemTextBasedContent,
+                    is TimelineItemEventContentWithAttachment,
+                    is TimelineItemAttachmentsContent,
+                    is TimelineItemGalleryContent,
+                    is TimelineItemEncryptedContent,
+                    is TimelineItemLocationContent,
+                    is TimelineItemPollContent,
+                    TimelineItemRedactedContent,
+                    TimelineItemUnknownContent -> {
                         val a11yVoiceMessage = stringResource(CommonStrings.a11y_voice_message)
                         TimelineItemEventRow(
                             modifier = Modifier
                                 .semantics(mergeDescendants = true) {
                                     contentDescription = if (timelineItem.content is TimelineItemVoiceContent) {
-                                        val voiceMessageText = String.format(a11yVoiceMessage, timelineItem.content.duration.toString(DurationUnit.MINUTES))
+                                        val voiceMessageText = String.format(
+                                            Locale.getDefault(),
+                                            a11yVoiceMessage,
+                                            timelineItem.content.duration.toString(DurationUnit.MINUTES),
+                                        )
                                         "${timelineItem.safeSenderName}, $voiceMessageText"
                                     } else {
                                         timelineItem.safeSenderName
@@ -341,6 +392,7 @@ private fun TimelineItemRowContent(
                     onMoreReactionsClick = onMoreReactionsClick,
                     onReadReceiptClick = onReadReceiptClick,
                     eventSink = eventSink,
+                    animateExpansion = animateSizeChanges,
                 )
             }
         }

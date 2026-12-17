@@ -35,8 +35,9 @@ import timber.log.Timber
 /**
  * The RTC core's [MatrixBackend] over the session's Rust SDK [Client], handed to `ElementCallStack.Builder`.
  *
- * Ported from element-call-android's reference backend (`sample/…/matrix/SdkMatrixBackend.kt`, v0.1.0-rc.11),
- * which the library no longer ships: compare against it when bumping the library.
+ * Ported from element-call-android's reference backend (`sample/…/matrix/SdkMatrixBackend.kt`, v0.1.2),
+ * which the library no longer ships: compare against it when bumping the library. Unlike the reference, delayed events
+ * and `get_token` go through the SDK bindings, which have them since sdk-android 26.11.17.
  *
  * One per Matrix session, alive between calls.
  *
@@ -152,18 +153,17 @@ class SdkMatrixBackend(
     }
 
     /**
-     * The SDK bindings lack MSC4195 `get_token` (matrix-org/matrix-rust-sdk#7428): answered as a homeserver
-     * without it, so only `livekit_service_url` transports join. Element X does not offer the MSC membership
-     * format, the main user of it.
+     * MSC4195's `get_token`, needed by every join in the MSC membership format (chosen in the call's Developer options)
+     * and by a transport naming an SFU `url` alone; a transport with a `livekit_service_url` takes its token from that
+     * service and never asks. A homeserver without the endpoint answers `M_UNRECOGNIZED`.
      */
-    override suspend fun livekitToken(request: FfiLiveKitTokenRequest): String {
-        Timber.i("MatrixRTC backend: livekitToken for ${request.url}, unsupported")
-        throw FfiBackendException.Failed(
-            errcode = "M_UNRECOGNIZED",
-            status = 404.toUShort(),
-            retryAfterMs = null,
-            permanent = true,
-            reason = "MSC4195 get_token is not exposed by the SDK bindings",
+    override suspend fun livekitToken(request: FfiLiveKitTokenRequest): String = send("livekitToken(${request.url})") {
+        client.rtcLivekitGetToken(
+            url = request.url,
+            roomId = request.roomId,
+            slotId = request.slotId,
+            memberId = request.memberId,
+            serverName = request.serverName,
         )
     }
 

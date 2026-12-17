@@ -556,6 +556,7 @@ class MessagesPresenterSelectionTest {
         return MessagesPresenter(
             navigator = navigator,
             room = joinedRoom,
+            shareableLinkBuilder = io.element.android.libraries.matrix.test.permalink.FakeShareableLinkBuilder(),
             composerPresenter = messageComposerPresenter,
             voiceMessageComposerPresenterFactory = FakeDefaultVoiceMessageComposerPresenterFactory(backgroundScope),
             timelinePresenter = { aTimelineState(timelineItems = timelineItems, eventSink = timelineEventSink) },

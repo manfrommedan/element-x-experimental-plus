@@ -17,6 +17,8 @@ import io.element.android.libraries.matrix.impl.ClientBuilderProvider
 import io.element.android.libraries.matrix.impl.certificates.UserCertificatesProvider
 import io.element.android.libraries.matrix.impl.proxy.ProxyProvider
 import kotlinx.coroutines.withContext
+import org.matrix.rustcomponents.sdk.HttpCertificate
+import org.matrix.rustcomponents.sdk.HttpSettings
 import timber.log.Timber
 
 @ContributesBinding(AppScope::class)
@@ -31,11 +33,20 @@ class RustHomeServerLoginCompatibilityChecker(
             clientBuilderProvider.provide()
                 .inMemoryStore()
                 .serverNameOrHomeserverUrl(url)
-                .addRootCertificates(userCertificatesProvider.provides())
                 // mxtr-proxy: route the /.well-known probe through the local
-                // CONNECT listener so the homeserver name doesn't leak in clear
-                // before login even completes.
-                .run { proxyProvider.provides()?.let { proxy(it) } ?: this }
+                // CONNECT listener with the fork's root certificates so the
+                // homeserver name doesn't leak in clear before login completes.
+                .httpSettings(
+                    HttpSettings(
+                        disableSslVerification = false,
+                        proxy = proxyProvider.provides(),
+                        userAgent = null,
+                        additionalRootCertificates = userCertificatesProvider.provides()
+                            .map(HttpCertificate::fromBytes)
+                            .takeIf { it.isNotEmpty() },
+                        disableBuiltInRootCertificates = false,
+                    )
+                )
                 .build()
                 .use {
                     it.homeserverLoginDetails()

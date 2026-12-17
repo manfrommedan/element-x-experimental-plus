@@ -148,6 +148,7 @@ class LabsPresenter(
                     FeatureFlags.SendGalleryMessages -> stringProvider.getString(R.string.screen_labs_enable_gallery)
                     FeatureFlags.Knock -> stringProvider.getString(R.string.screen_labs_enable_knocking)
                     FeatureFlags.BuiltInPush -> stringProvider.getString(R.string.screen_labs_enable_builtin_push)
+                    FeatureFlags.NativeCall -> stringProvider.getString(R.string.screen_labs_enable_native_calls)
                     else -> enabledFeature.feature.title
                 }
                 val description = when (enabledFeature.feature) {
@@ -171,6 +172,7 @@ class LabsPresenter(
                     FeatureFlags.SendGalleryMessages -> stringProvider.getString(R.string.screen_labs_enable_gallery_separate_note)
                     FeatureFlags.Knock -> stringProvider.getString(R.string.screen_labs_enable_knocking_description)
                     FeatureFlags.BuiltInPush -> stringProvider.getString(R.string.screen_labs_enable_builtin_push_description)
+                    FeatureFlags.NativeCall -> stringProvider.getString(R.string.screen_labs_enable_native_calls_description_android)
                     else -> enabledFeature.feature.description
                 }
                 val icon = when (enabledFeature.feature) {
@@ -186,6 +188,7 @@ class LabsPresenter(
                     FeatureFlags.SendGalleryMessages -> CompoundIcons.Image()
                     FeatureFlags.Knock -> CompoundIcons.AskToJoin()
                     FeatureFlags.BuiltInPush -> CompoundIcons.NotificationsSolid()
+                    FeatureFlags.NativeCall -> CompoundIcons.VideoCall()
                     else -> null
                 }
                 remember(enabledFeature) {

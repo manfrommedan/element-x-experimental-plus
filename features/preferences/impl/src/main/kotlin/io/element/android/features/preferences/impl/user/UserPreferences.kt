@@ -12,6 +12,7 @@ import android.content.ClipData
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
@@ -28,6 +29,7 @@ import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.coroutines.launch
 
 @Composable
+@NonRestartableComposable
 fun UserPreferences(
     matrixUser: MatrixUser,
     modifier: Modifier = Modifier,

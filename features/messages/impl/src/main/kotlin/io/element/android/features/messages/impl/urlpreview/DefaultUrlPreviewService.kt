@@ -15,6 +15,7 @@ import io.element.android.libraries.core.extensions.mapCatchingExceptions
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.exception.ClientException
+import io.element.android.libraries.matrix.api.network.HttpClient
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,6 +30,7 @@ import java.net.URLEncoder
 @SingleIn(SessionScope::class)
 class DefaultUrlPreviewService(
     private val matrixClient: MatrixClient,
+    private val httpClientFactory: HttpClient.Factory,
     private val sessionStore: SessionStore,
     private val json: JsonProvider,
 ) : UrlPreviewService {
@@ -75,9 +77,10 @@ class DefaultUrlPreviewService(
             .takeIf { it.isNotBlank() }
             ?: return Result.failure(IllegalStateException("Missing access token"))
 
+        val httpClient = httpClientFactory.create(homeserverUrl = homeserverUrl, serverName = null)
         var lastFailure: Throwable? = null
         for (endpointUrl in buildPreviewEndpoints(homeserverUrl, url, accessToken)) {
-            val response = matrixClient.getUrl(endpointUrl)
+            val response = httpClient.getUrl(endpointUrl)
             if (response.isSuccess) {
                 return response.mapCatchingExceptions { body ->
                     parsePreviewResponse(url, body.decodeToString())

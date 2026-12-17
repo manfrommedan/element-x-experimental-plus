@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -185,8 +182,10 @@ private fun ServerDialog(
     server: SelfPushSettingsState.ServerState,
     eventSink: (SelfPushSettingsEvent) -> Unit,
 ) {
-    var serverUrl by rememberSaveable { mutableStateOf(server.customServer ?: server.effectiveServer) }
-    var readToken by rememberSaveable { mutableStateOf(server.readToken.orEmpty()) }
+    val serverUrlState = rememberTextFieldState(initialText = server.customServer ?: server.effectiveServer)
+    val readTokenState = rememberTextFieldState(initialText = server.readToken.orEmpty())
+    val serverUrl = serverUrlState.text.toString()
+    val readToken = readTokenState.text.toString()
     val trimmedUrl = serverUrl.trim()
     val isValid = isValidSelfPushServerUrl(trimmedUrl)
     ListDialog(
@@ -198,9 +197,8 @@ private fun ServerDialog(
     ) {
         item {
             TextFieldListItem(
+                state = serverUrlState,
                 placeholder = DEFAULT_SELF_PUSH_SERVER,
-                text = serverUrl,
-                onTextChange = { serverUrl = it },
                 error = if (serverUrl.isNotEmpty() && !isValid) {
                     stringResource(id = CommonStrings.screen_selfpush_settings_push_server_invalid_url)
                 } else {
@@ -214,9 +212,8 @@ private fun ServerDialog(
         }
         item {
             TextFieldListItem(
+                state = readTokenState,
                 placeholder = "tk_...",
-                text = readToken,
-                onTextChange = { readToken = it },
                 label = stringResource(id = CommonStrings.screen_selfpush_settings_push_server_token_label),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,

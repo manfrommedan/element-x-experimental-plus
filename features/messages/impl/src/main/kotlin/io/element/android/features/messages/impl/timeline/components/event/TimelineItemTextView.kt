@@ -51,6 +51,8 @@ import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.text.roundToPx
 import io.element.android.libraries.designsystem.utils.LocalUiTestMode
+import io.element.android.libraries.htmlrenderer.api.DocumentNode
+import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import io.element.android.libraries.htmlrenderer.api.ui.HtmlMessageContent
 import io.element.android.libraries.textcomposer.ElementRichTextEditorStyle
 import io.element.android.libraries.textcomposer.mentions.LocalMentionSpanUpdater
@@ -72,31 +74,6 @@ fun TimelineItemTextView(
     // The View <-> Compose interop is not working well with Compose UI tests (it loops indefinitely), so we skip it in the UI test mode.
     if (LocalUiTestMode.current) return
 
-    // When the new timeline event renderer is enabled and the message has a parsed tree, render it
-    // natively with Compose. Otherwise fall back to the legacy rich text editor view below.
-    val messageTree = content.messageTree
-    if (LocalTimelineEventRendererConfig.current.isComposeRendererEnabled && messageTree != null) {
-        Box(modifier.semantics { contentDescription = content.plainText }) {
-            HtmlMessageContent(
-                node = messageTree,
-                currentUserId = LocalTimelineEventRendererConfig.current.currentUserId,
-                onLinkClick = { url, text -> onLinkClick(Link(url = url, text = text)) },
-                onLinkLongClick = { url, text -> onLinkLongClick(Link(url = url, text = text)) },
-                onContentLayoutChange = { data ->
-                    onContentLayoutChange(
-                        ContentAvoidingLayoutData(
-                            contentWidth = data.contentWidth,
-                            contentHeight = data.contentHeight,
-                            nonOverlappingContentWidth = data.nonOverlappingContentWidth,
-                            nonOverlappingContentHeight = data.nonOverlappingContentHeight,
-                        )
-                    )
-                },
-            )
-        }
-        return
-    }
-
     val isInPreview = LocalInspectionMode.current
     val emojiOnly = remember(content.body, content.formattedBody, isInPreview) {
         content.formattedBody.toString() == content.body &&
@@ -108,97 +85,168 @@ fun TimelineItemTextView(
         emojiOnly -> ElementTheme.typography.fontHeadingXlRegular
         else -> ElementTheme.typography.fontBodyLgRegular
     }
+
     CompositionLocalProvider(
         LocalContentColor provides ElementTheme.colors.textPrimary,
-        LocalTextStyle provides textStyle
+        LocalTextStyle provides textStyle,
     ) {
-        val text = getTextWithResolvedMentions(content)
-        val urlPreviewService = LocalUrlPreviewService.current
-        val permalinkParser = LocalPermalinkParser.current
-        // Only look for a previewable url when the feature is on, so with previews disabled the timeline
-        // does no preview-specific work and behaves like upstream.
-        val previewUrl = remember(content.formattedBody, content.htmlDocument, permalinkParser, showUrlPreviews) {
-            if (showUrlPreviews) {
-                findFirstPreviewableUrl(content.formattedBody, content.htmlDocument, permalinkParser)
-            } else {
-                null
-            }
+        // When the new timeline event renderer is enabled and the message has a parsed tree, render it
+        // natively with Compose. Otherwise fall back to the legacy rich text editor view below.
+        val messageTree = content.messageTree
+        if (LocalTimelineEventRendererConfig.current.isComposeRendererEnabled && messageTree != null) {
+            NewRendererTextView(
+                plainText = content.plainText,
+                messageTree = messageTree,
+                onLinkClick = onLinkClick,
+                onLinkLongClick = onLinkLongClick,
+                modifier = modifier,
+                onContentLayoutChange = onContentLayoutChange
+            )
+        } else {
+            LegacyRendererTextView(
+                content = content,
+                showUrlPreviews = showUrlPreviews,
+                onLinkClick = onLinkClick,
+                onLinkLongClick = onLinkLongClick,
+                modifier = modifier,
+                onContentLayoutChange = onContentLayoutChange
+            )
         }
-        val urlPreview by produceState<UrlPreviewData?>(null, previewUrl, urlPreviewService) {
-            value = previewUrl?.let { urlPreviewService.getPreview(it).getOrNull() }
-        }
-        val preview = urlPreview
-        if (preview != null) {
-            val density = LocalDensity.current
-            var previewSize by remember { mutableStateOf(Size.Zero) }
-            var textLayout by remember { mutableStateOf<Layout?>(null) }
-            val spacingPx = with(density) { 6.dp.roundToPx() }
-            val minPreviewWidthPx = with(density) { 244.dp.roundToPx() }
-            val maxPreviewWidthPx = with(density) { 296.dp.roundToPx() }
-            var previewCardWidthPx by remember(minPreviewWidthPx) { mutableIntStateOf(minPreviewWidthPx) }
+    }
+}
 
-            fun updateLayoutData() {
-                val currentTextLayout = textLayout ?: return
-                previewCardWidthPx = currentTextLayout.width.coerceIn(minPreviewWidthPx, maxPreviewWidthPx)
-                val previewWidth = previewSize.width.toInt()
-                val previewHeight = previewSize.height.toInt()
-                val textWidth = currentTextLayout.width
-                val textHeight = currentTextLayout.height
-                val lastLineWidth = currentTextLayout.getLineWidth(currentTextLayout.lineCount - 1).toInt()
-                val lastLineHeight = currentTextLayout.getLineBottom(currentTextLayout.lineCount - 1)
+@Composable
+private fun NewRendererTextView(
+    plainText: String,
+    messageTree: DocumentNode,
+    onLinkClick: (Link) -> Unit,
+    onLinkLongClick: (Link) -> Unit,
+    onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.semantics { contentDescription = plainText }) {
+        HtmlMessageContent(
+            node = messageTree,
+            currentUserId = LocalTimelineEventRendererConfig.current.currentUserId,
+            onLinkClick = { url, text -> onLinkClick(Link(url = url, text = text)) },
+            onLinkLongClick = { url, text -> onLinkLongClick(Link(url = url, text = text)) },
+            onMentionClick = { mention ->
+                when (mention) {
+                    is MentionNodeContent.Room -> onLinkClick(Link(url = mention.permalinkUrl, text = mention.displayText))
+                    is MentionNodeContent.User -> onLinkClick(Link(url = mention.permalinkUrl, text = mention.displayText))
+                    is MentionNodeContent.Everyone -> { /* No action for @room mentions */ }
+                }
+            },
+            onContentLayoutChange = { data ->
                 onContentLayoutChange(
                     ContentAvoidingLayoutData(
-                        contentWidth = maxOf(previewWidth, textWidth),
-                        contentHeight = previewHeight + spacingPx + textHeight,
-                        nonOverlappingContentWidth = lastLineWidth,
-                        nonOverlappingContentHeight = previewHeight + spacingPx + lastLineHeight,
+                        contentWidth = data.contentWidth,
+                        contentHeight = data.contentHeight,
+                        nonOverlappingContentWidth = data.nonOverlappingContentWidth,
+                        nonOverlappingContentHeight = data.nonOverlappingContentHeight,
                     )
                 )
-            }
+            },
+        )
+    }
+}
 
-            Column(
-                modifier = modifier
-                    .semantics { contentDescription = content.plainText }
-                    .limitMentionPillWidth(text)
-            ) {
-                TimelineItemUrlPreviewView(
-                    preview = preview,
-                    onClick = onLinkClick,
-                    onLongClick = onLinkLongClick,
-                    cardWidth = with(density) { previewCardWidthPx.toDp() },
-                    modifier = Modifier.onSizeChanged { size ->
-                        previewSize = Size(size.width.toFloat(), size.height.toFloat())
-                        updateLayoutData()
-                    }
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                EditorStyledText(
-                    text = text,
-                    onLinkClickedListener = onLinkClick,
-                    onLinkLongClickedListener = onLinkLongClick,
-                    style = ElementRichTextEditorStyle.textStyle(),
-                    onTextLayout = { layout ->
-                        textLayout = layout
-                        updateLayoutData()
-                    },
-                    releaseOnDetach = false,
-                )
-            }
+@Composable
+private fun LegacyRendererTextView(
+    content: TimelineItemTextBasedContent,
+    showUrlPreviews: Boolean,
+    onLinkClick: (Link) -> Unit,
+    onLinkLongClick: (Link) -> Unit,
+    onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val text = getTextWithResolvedMentions(content)
+    val fontScale = LocalTimelineEventRendererConfig.current.fontScale
+    val urlPreviewService = LocalUrlPreviewService.current
+    val permalinkParser = LocalPermalinkParser.current
+    // Only look for a previewable url when the feature is on, so with previews disabled the timeline
+    // does no preview-specific work and behaves like upstream.
+    val previewUrl = remember(content.formattedBody, content.htmlDocument, permalinkParser, showUrlPreviews) {
+        if (showUrlPreviews) {
+            findFirstPreviewableUrl(content.formattedBody, content.htmlDocument, permalinkParser)
         } else {
-            Box(
-                modifier
-                    .semantics { contentDescription = content.plainText }
-                    .limitMentionPillWidth(text)
-            ) {
-                EditorStyledText(
-                    text = text,
-                    onLinkClickedListener = onLinkClick,
-                    onLinkLongClickedListener = onLinkLongClick,
-                    style = ElementRichTextEditorStyle.textStyle(),
-                    onTextLayout = ContentAvoidingLayout.measureLegacyLastTextLine(onContentLayoutChange = onContentLayoutChange),
-                    releaseOnDetach = false,
+            null
+        }
+    }
+    val urlPreview by produceState<UrlPreviewData?>(null, previewUrl, urlPreviewService) {
+        value = previewUrl?.let { urlPreviewService.getPreview(it).getOrNull() }
+    }
+    val preview = urlPreview
+    if (preview != null) {
+        val density = LocalDensity.current
+        var previewSize by remember { mutableStateOf(Size.Zero) }
+        var textLayout by remember { mutableStateOf<Layout?>(null) }
+        val spacingPx = with(density) { 6.dp.roundToPx() }
+        val minPreviewWidthPx = with(density) { 244.dp.roundToPx() }
+        val maxPreviewWidthPx = with(density) { 296.dp.roundToPx() }
+        var previewCardWidthPx by remember(minPreviewWidthPx) { mutableIntStateOf(minPreviewWidthPx) }
+
+        fun updateLayoutData() {
+            val currentTextLayout = textLayout ?: return
+            previewCardWidthPx = currentTextLayout.width.coerceIn(minPreviewWidthPx, maxPreviewWidthPx)
+            val previewWidth = previewSize.width.toInt()
+            val previewHeight = previewSize.height.toInt()
+            val textWidth = currentTextLayout.width
+            val textHeight = currentTextLayout.height
+            val lastLineWidth = currentTextLayout.getLineWidth(currentTextLayout.lineCount - 1).toInt()
+            val lastLineHeight = currentTextLayout.getLineBottom(currentTextLayout.lineCount - 1)
+            onContentLayoutChange(
+                ContentAvoidingLayoutData(
+                    contentWidth = maxOf(previewWidth, textWidth),
+                    contentHeight = previewHeight + spacingPx + textHeight,
+                    nonOverlappingContentWidth = lastLineWidth,
+                    nonOverlappingContentHeight = previewHeight + spacingPx + lastLineHeight,
                 )
-            }
+            )
+        }
+
+        Column(
+            modifier = modifier
+                .semantics { contentDescription = content.plainText }
+                .limitMentionPillWidth(text)
+        ) {
+            TimelineItemUrlPreviewView(
+                preview = preview,
+                onClick = onLinkClick,
+                onLongClick = onLinkLongClick,
+                cardWidth = with(density) { previewCardWidthPx.toDp() },
+                modifier = Modifier.onSizeChanged { size ->
+                    previewSize = Size(size.width.toFloat(), size.height.toFloat())
+                    updateLayoutData()
+                }
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            EditorStyledText(
+                text = text,
+                onLinkClickedListener = onLinkClick,
+                onLinkLongClickedListener = onLinkLongClick,
+                style = ElementRichTextEditorStyle.textStyle(fontScale = fontScale),
+                onTextLayout = { layout ->
+                    textLayout = layout
+                    updateLayoutData()
+                },
+                releaseOnDetach = false,
+            )
+        }
+    } else {
+        Box(
+            modifier
+                .semantics { contentDescription = content.plainText }
+                .limitMentionPillWidth(text)
+        ) {
+            EditorStyledText(
+                text = text,
+                onLinkClickedListener = onLinkClick,
+                onLinkLongClickedListener = onLinkLongClick,
+                style = ElementRichTextEditorStyle.textStyle(fontScale = fontScale),
+                onTextLayout = ContentAvoidingLayout.measureLegacyLastTextLine(onContentLayoutChange = onContentLayoutChange),
+                releaseOnDetach = false,
+            )
         }
     }
 }

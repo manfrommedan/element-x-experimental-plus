@@ -23,7 +23,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
@@ -32,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -298,23 +303,34 @@ private fun SearchTextField(
     ),
 ) {
     val focusManager = LocalFocusManager.current
+    val textFieldState = rememberTextFieldState(initialText = query)
+    LaunchedEffect(query) {
+        if (textFieldState.text.toString() != query) {
+            textFieldState.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { value ->
+            if (value != query) {
+                onQueryChange(value)
+            }
+        }
+    }
     FilledTextField(
+        state = textFieldState,
         modifier = modifier.testTag(TestTags.searchTextField.value),
         textStyle = ElementTheme.typography.fontBodyLgRegular,
-        singleLine = true,
-        value = query,
-        onValueChange = onQueryChange,
-        keyboardActions = KeyboardActions(
-            onSearch = {
-                focusManager.clearFocus()
-            }
-        ),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        keyboardActions = KeyboardActionHandler {
+            focusManager.clearFocus()
+        },
         colors = colors,
         placeholder = { Text(placeholder) },
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(
                     onClick = {
+                        textFieldState.clearText()
                         onQueryChange("")
                     }
                 ) {

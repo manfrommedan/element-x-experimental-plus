@@ -12,6 +12,8 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.androidutils.json.DefaultJsonProvider
 import io.element.android.libraries.matrix.api.exception.ClientException
 import io.element.android.libraries.matrix.test.FakeMatrixClient
+import io.element.android.libraries.matrix.test.network.FakeHttpClient
+import io.element.android.libraries.matrix.test.network.FakeHttpClientFactory
 import io.element.android.libraries.sessionstorage.test.InMemorySessionStore
 import io.element.android.libraries.sessionstorage.test.aSessionData
 import kotlinx.coroutines.test.runTest
@@ -26,25 +28,30 @@ class DefaultUrlPreviewServiceTest {
             )
         )
         val service = DefaultUrlPreviewService(
-            matrixClient = FakeMatrixClient(
-                getUrlLambda = { requestedUrl ->
-                    assertThat(requestedUrl)
-                        .isEqualTo(
-                            "https://matrix.example.org/_matrix/client/v1/media/preview_url?" +
-                                "url=https%3A%2F%2Fexample.org%2Farticle&access_token=anAccessToken"
+            matrixClient = FakeMatrixClient(),
+            httpClientFactory = FakeHttpClientFactory { homeserverUrl, serverName ->
+                FakeHttpClient(
+                    homeserverUrl = homeserverUrl,
+                    serverName = serverName,
+                    getUrlResult = { requestedUrl ->
+                        assertThat(requestedUrl)
+                            .isEqualTo(
+                                "https://matrix.example.org/_matrix/client/v1/media/preview_url?" +
+                                    "url=https%3A%2F%2Fexample.org%2Farticle&access_token=anAccessToken"
+                            )
+                        Result.success(
+                            """
+                            {
+                              "og:title": "Example article",
+                              "og:description": "Preview description",
+                              "og:image": "https://cdn.example.org/thumb.jpg",
+                              "og:site_name": "Example"
+                            }
+                            """.trimIndent().encodeToByteArray()
                         )
-                    Result.success(
-                        """
-                        {
-                          "og:title": "Example article",
-                          "og:description": "Preview description",
-                          "og:image": "https://cdn.example.org/thumb.jpg",
-                          "og:site_name": "Example"
-                        }
-                        """.trimIndent().encodeToByteArray()
-                    )
-                },
-            ),
+                    },
+                )
+            },
             sessionStore = sessionStore,
             json = DefaultJsonProvider(),
         )
@@ -72,28 +79,33 @@ class DefaultUrlPreviewServiceTest {
         )
         val requestedUrls = mutableListOf<String>()
         val service = DefaultUrlPreviewService(
-            matrixClient = FakeMatrixClient(
-                getUrlLambda = { requestedUrl ->
-                    requestedUrls += requestedUrl
-                    when (requestedUrl) {
-                        "https://matrix.example.org/_matrix/client/v1/media/preview_url?" +
-                            "url=https%3A%2F%2Fexample.org%2Farticle&access_token=anAccessToken" -> {
-                            Result.failure(ClientException.Generic("404 Not Found", null))
+            matrixClient = FakeMatrixClient(),
+            httpClientFactory = FakeHttpClientFactory { homeserverUrl, serverName ->
+                FakeHttpClient(
+                    homeserverUrl = homeserverUrl,
+                    serverName = serverName,
+                    getUrlResult = { requestedUrl ->
+                        requestedUrls += requestedUrl
+                        when (requestedUrl) {
+                            "https://matrix.example.org/_matrix/client/v1/media/preview_url?" +
+                                "url=https%3A%2F%2Fexample.org%2Farticle&access_token=anAccessToken" -> {
+                                Result.failure(ClientException.Generic("404 Not Found", null))
+                            }
+                            "https://matrix.example.org/_matrix/media/v3/preview_url?" +
+                                "url=https%3A%2F%2Fexample.org%2Farticle&access_token=anAccessToken" -> {
+                                Result.success(
+                                    """
+                                    {
+                                      "og:title": "Example article"
+                                    }
+                                    """.trimIndent().encodeToByteArray()
+                                )
+                            }
+                            else -> error("Unexpected URL: $requestedUrl")
                         }
-                        "https://matrix.example.org/_matrix/media/v3/preview_url?" +
-                            "url=https%3A%2F%2Fexample.org%2Farticle&access_token=anAccessToken" -> {
-                            Result.success(
-                                """
-                                {
-                                  "og:title": "Example article"
-                                }
-                                """.trimIndent().encodeToByteArray()
-                            )
-                        }
-                        else -> error("Unexpected URL: $requestedUrl")
-                    }
-                },
-            ),
+                    },
+                )
+            },
             sessionStore = sessionStore,
             json = DefaultJsonProvider(),
         )

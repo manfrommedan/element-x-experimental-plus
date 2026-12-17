@@ -59,7 +59,10 @@ class TimelineItemsFactory(
         when (old) {
             is MatrixTimelineItem.Event if new is MatrixTimelineItem.Event -> old.uniqueId == new.uniqueId
             is MatrixTimelineItem.Virtual if new is MatrixTimelineItem.Virtual -> old.uniqueId == new.uniqueId
-            else -> false
+            is MatrixTimelineItem.Event,
+            is MatrixTimelineItem.Virtual,
+            MatrixTimelineItem.Other,
+            null -> false
         }
     }
 
@@ -96,6 +99,7 @@ class TimelineItemsFactory(
         }
         val result = timelineItemGrouper.group(newTimelineItemStates, collapseRedactedEvents)
             .withoutReadMarkerAtTheBottom()
+            .withVirtualItemIdsBasedOnContent()
             .toImmutableList()
         this._timelineItems.emit(result)
     }

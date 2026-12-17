@@ -21,13 +21,15 @@ import io.element.android.features.messages.impl.attachments.video.MediaOptimiza
 import io.element.android.features.messages.impl.attachments.video.VideoCompressionPresetSelector
 import io.element.android.features.messages.impl.fixtures.aMediaAttachment
 import io.element.android.features.messages.test.attachments.video.FakeMediaOptimizationSelectorPresenterFactory
+import io.element.android.libraries.androidutils.file.OutgoingFiles
+import io.element.android.libraries.androidutils.file.TempDirectory
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.test.media.FakeMediaUploadHandler
-import io.element.android.libraries.matrix.test.permalink.FakePermalinkBuilder
+import io.element.android.libraries.matrix.test.permalink.FakeMentionLinkBuilder
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.timeline.FakeTimeline
 import io.element.android.libraries.mediaupload.api.MediaOptimizationConfig
@@ -100,7 +102,7 @@ class AttachmentsPreviewCaptionTest {
             consumeItemsUntilTimeout(500.milliseconds)
             // Editor on slide 3 still has the text we typed on slide 1.
             val onSlide3 = initial // eventSink reference stable; check current text via the state object itself
-            assertThat(onSlide3.textEditorState.messageMarkdown(FakePermalinkBuilder())).isEqualTo("hel")
+            assertThat(onSlide3.textEditorState.messageMarkdown(FakeMentionLinkBuilder())).isEqualTo("hel")
             onSlide3.textEditorState.setMarkdown("hello")
             onSlide3.eventSink(AttachmentsPreviewEvent.SendAttachment)
             consumeItemsUntilTimeout(2.seconds)
@@ -240,6 +242,7 @@ class AttachmentsPreviewCaptionTest {
             },
         )
         val mediaPreProcessor: MediaPreProcessor = FakeMediaPreProcessor().apply(preProcessorSetup)
+        val outgoingFiles = OutgoingFiles(kotlin.io.path.createTempDirectory("attachments-caption-test").toFile())
         return AttachmentsPreviewPresenter(
             attachments = attachments,
             onDoneListener = OnDoneListener { /* multi-flow dismisses immediately - no-op is fine */ },
@@ -248,16 +251,18 @@ class AttachmentsPreviewCaptionTest {
                     preProcessor = mediaPreProcessor,
                     room = room,
                     timelineMode = mode,
+                    outgoingFiles = outgoingFiles,
                     mediaOptimizationConfigProvider = {
                         MediaOptimizationConfig(compressImages = true, videoCompressionPreset = VideoCompressionPreset.STANDARD)
                     },
                 )
             },
-            permalinkBuilder = FakePermalinkBuilder(),
+            mentionLinkBuilder = FakeMentionLinkBuilder(),
+            outgoingFiles = outgoingFiles,
             temporaryUriDeleter = FakeTemporaryUriDeleter(deleteLambda = { /* no-op */ }),
             attachmentImageEditor = object : AttachmentImageEditor {
                 override suspend fun canEdit(localMedia: LocalMedia) = false
-                override suspend fun exportEdits(localMedia: LocalMedia, edits: AttachmentImageEdits) =
+                override suspend fun exportEdits(localMedia: LocalMedia, edits: AttachmentImageEdits, into: TempDirectory) =
                     Result.failure<EditedLocalMedia>(NotImplementedError())
             },
             videoCompressionPresetSelector = VideoCompressionPresetSelector(),

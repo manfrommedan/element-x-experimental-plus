@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.attachments.preview
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -31,6 +32,8 @@ import io.element.android.features.messages.impl.attachments.preview.imageeditor
 import io.element.android.features.messages.impl.attachments.video.MediaOptimizationSelectorPresenter
 import io.element.android.features.messages.impl.attachments.video.MediaOptimizationSelectorState
 import io.element.android.features.messages.impl.attachments.video.VideoCompressionPresetSelector
+import io.element.android.libraries.androidutils.file.OutgoingFiles
+import io.element.android.libraries.androidutils.file.TempDirectory
 import io.element.android.libraries.androidutils.file.TemporaryUriDeleter
 import io.element.android.libraries.androidutils.file.safeDelete
 import io.element.android.libraries.androidutils.hash.hash
@@ -42,14 +45,13 @@ import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.core.EventId
-import io.element.android.libraries.matrix.api.permalink.PermalinkBuilder
+import io.element.android.libraries.matrix.api.permalink.MentionLinkBuilder
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.mediapickers.api.DEFAULT_MAX_PICK_ITEMS
 import io.element.android.libraries.mediaupload.api.MediaOptimizationConfig
 import io.element.android.libraries.mediaupload.api.MediaOptimizationConfigProvider
 import io.element.android.libraries.mediaupload.api.MediaSenderFactory
 import io.element.android.libraries.mediaupload.api.MediaUploadInfo
-import io.element.android.libraries.mediaupload.api.allFiles
 import io.element.android.libraries.mediaviewer.api.local.LocalMedia
 import io.element.android.libraries.mediaviewer.api.local.LocalMediaFactory
 import io.element.android.libraries.preferences.api.store.VideoCompressionPreset
@@ -70,10 +72,11 @@ import java.io.File
 class AttachmentsPreviewPresenter(
     @Assisted private val attachments: List<Attachment>,
     @Assisted private val onDoneListener: OnDoneListener,
-    @Assisted private val timelineMode: Timeline.Mode,
+    @Assisted timelineMode: Timeline.Mode,
     @Assisted private val inReplyToEventId: EventId?,
     mediaSenderFactory: MediaSenderFactory,
-    private val permalinkBuilder: PermalinkBuilder,
+    private val mentionLinkBuilder: MentionLinkBuilder,
+    private val outgoingFiles: OutgoingFiles,
     private val temporaryUriDeleter: TemporaryUriDeleter,
     private val attachmentImageEditor: AttachmentImageEditor,
     private val mediaOptimizationSelectorPresenterFactory: MediaOptimizationSelectorPresenter.Factory,
@@ -142,6 +145,16 @@ class AttachmentsPreviewPresenter(
         val ongoingSendAttachmentJob = remember { mutableStateOf<Job?>(null) }
 
         var preprocessMediaJob by remember { mutableStateOf<Job?>(null) }
+        // Every temporary file this screen produces, for as long as it is open.
+        val uploadDirectory = remember { outgoingFiles.newDirectory() }
+        DisposableEffect(Unit) {
+            onDispose {
+                // Unless an upload is still reading them.
+                if (sendActionState.value !is SendActionState.Sending.Uploading) {
+                    uploadDirectory.delete()
+                }
+            }
+        }
 
         val mediaAttachment = current as Attachment.Media
         // One selector per attachment, so a quality choice stays on the item it was made on and
@@ -174,11 +187,16 @@ class AttachmentsPreviewPresenter(
             imageEditorState,
             isApplyingImageEdits,
         ) {
+            // Once a send has been requested, re-preparing would move the state off Uploading and
+            // pull the files out from under it on the way out.
+            if (ongoingSendAttachmentJob.value?.isActive == true || sendActionState.value.isSendStarted()) {
+                return@LaunchedEffect
+            }
             // Cancel any in-flight preprocess from a previous page; the upfront-preprocess optimization
             // is only relevant for the single-attachment flow where the user lingers on one image.
             preprocessMediaJob?.cancel()
             preprocessMediaJob = null
-            sendActionState.value = SendActionState.Idle
+            resetPreparedMedia(sendActionState)
             // If the media optimization selector is not displayed, we can pre-process the media to
             // prepare it for sending. Only done for the single-attachment flow; the bulk flow sends
             // each item through mediaSender.sendMedia which preprocesses internally.
@@ -186,7 +204,8 @@ class AttachmentsPreviewPresenter(
             if (mediaOptimizationSelectorState.displayMediaSelectorViews == false &&
                 attachmentList.size == 1 &&
                 imageEditorState == null &&
-                !isApplyingImageEdits) {
+                !isApplyingImageEdits
+            ) {
                 if (mediaAttachment.localMedia.info.mimeType.isMimeTypeVideo() && mediaOptimizationSelectorState.videoSizeEstimations.dataOrNull() == null) {
                     Timber.d("Waiting for video size estimations to be able to select the best video compression preset before pre-processing the media")
                     return@LaunchedEffect
@@ -199,6 +218,7 @@ class AttachmentsPreviewPresenter(
                     attachment = current,
                     mediaOptimizationConfig = config,
                     displayProgress = false,
+                    into = uploadDirectory,
                     sendActionState = sendActionState,
                 )
             }
@@ -235,8 +255,6 @@ class AttachmentsPreviewPresenter(
         fun resetPreparedSendState() {
             preprocessMediaJob?.cancel()
             preprocessMediaJob = null
-            sendActionState.value.mediaUploadInfoList()?.forEach(::cleanUp)
-            mediaSender.cleanUp()
             sendActionState.value = SendActionState.Idle
         }
 
@@ -246,14 +264,12 @@ class AttachmentsPreviewPresenter(
             isApplyingImageEdits = false
             preprocessMediaJob?.cancel()
             preprocessMediaJob = null
-            mediaSender.cleanUp()
             ongoingSendAttachmentJob.value?.cancel()
             // Wipe the temporary URIs for every picked attachment so we don't leak storage.
             attachmentList.forEach { attach ->
                 (attach as? Attachment.Media)?.let { temporaryUriDeleter.delete(it.localMedia.uri) }
             }
             editedTempFiles.forEach { it?.safeDelete() }
-            sendActionState.value.mediaUploadInfoList()?.forEach(::cleanUp)
             sendActionState.value = SendActionState.Done
             onDoneListener()
         }
@@ -325,7 +341,7 @@ class AttachmentsPreviewPresenter(
                     // members are legitimate pre-send resting states the single-attachment path enters).
                     if (ongoingSendAttachmentJob.value?.isActive == true) return
                     ongoingSendAttachmentJob.value = coroutineScope.launch {
-                        val caption = markdownTextEditorState.getMessageMarkdown(permalinkBuilder)
+                        val caption = markdownTextEditorState.getMessageMarkdown(mentionLinkBuilder)
                             .takeIf { it.isNotEmpty() }
 
                         if (attachmentList.size == 1) {
@@ -345,6 +361,7 @@ class AttachmentsPreviewPresenter(
                                     attachment = current,
                                     mediaOptimizationConfig = config,
                                     displayProgress = true,
+                                    into = uploadDirectory,
                                     sendActionState = sendActionState,
                                 )
                             }
@@ -361,6 +378,7 @@ class AttachmentsPreviewPresenter(
                                 ?.mediaInfos
                                 ?.first()
                                 ?: return@launch
+                            val originalUri = originalLocalMedias.firstOrNull()?.uri
                             val editedTempFileToDelete = editedTempFiles.getOrNull(0)
                             if (editedTempFiles.isNotEmpty()) editedTempFiles[0] = null
                             if (coroutineContext.isActive) {
@@ -375,9 +393,12 @@ class AttachmentsPreviewPresenter(
                                         dismissAfterSend = false,
                                         inReplyToEventId = inReplyToEventId,
                                     )
+                                    if (sendActionState.value is SendActionState.Done && originalUri != null) {
+                                        temporaryUriDeleter.delete(originalUri)
+                                    }
                                 } finally {
                                     editedTempFileToDelete?.safeDelete()
-                                    mediaSender.cleanUp()
+                                    uploadDirectory.delete()
                                 }
                             }
                         } else {
@@ -410,6 +431,7 @@ class AttachmentsPreviewPresenter(
                                         items = snapshot,
                                         mediaOptimizationConfigs = configs,
                                         batchCaption = caption,
+                                        into = uploadDirectory,
                                         sendActionState = sendActionState,
                                     )
                                     sendActionState.value = SendActionState.Done
@@ -423,10 +445,10 @@ class AttachmentsPreviewPresenter(
                                     // the preview (it would duplicate already-delivered items), so clean up and
                                     // dismiss rather than offering a whole-batch retry.
                                     Timber.e(throwable, "Bulk send failed")
-                                    mediaSender.cleanUp()
                                     withContext(dispatchers.main) { onDoneListener() }
                                 } finally {
                                     editedToDelete.forEach { it?.safeDelete() }
+                                    uploadDirectory.delete()
                                 }
                             }
                         }
@@ -522,6 +544,7 @@ class AttachmentsPreviewPresenter(
                             attachmentImageEditor.exportEdits(
                                 localMedia = originalLocalMedias[index],
                                 edits = pendingState.edits,
+                                into = uploadDirectory,
                             )
                         }
                         result.fold(
@@ -588,6 +611,7 @@ class AttachmentsPreviewPresenter(
         attachment: Attachment,
         mediaOptimizationConfig: MediaOptimizationConfig,
         displayProgress: Boolean,
+        into: TempDirectory,
         sendActionState: MutableState<SendActionState>,
     ) = launch(dispatchers.io) {
         when (attachment) {
@@ -596,6 +620,7 @@ class AttachmentsPreviewPresenter(
                     mediaAttachment = attachment,
                     mediaOptimizationConfig = mediaOptimizationConfig,
                     displayProgress = displayProgress,
+                    into = into,
                     sendActionState = sendActionState,
                 )
             }
@@ -606,11 +631,13 @@ class AttachmentsPreviewPresenter(
         mediaAttachment: Attachment.Media,
         mediaOptimizationConfig: MediaOptimizationConfig,
         displayProgress: Boolean,
+        into: TempDirectory,
         sendActionState: MutableState<SendActionState>,
     ) {
         sendActionState.value = SendActionState.Sending.Processing(displayProgress = displayProgress)
         mediaSender.preProcessMedia(
             uri = mediaAttachment.localMedia.uri,
+            into = into.newChild(),
             mimeType = mediaAttachment.localMedia.info.mimeType,
             mediaOptimizationConfig = mediaOptimizationConfig,
         ).fold(
@@ -629,17 +656,7 @@ class AttachmentsPreviewPresenter(
         )
     }
 
-    private fun cleanUp(
-        mediaUploadInfo: MediaUploadInfo,
-    ) {
-        mediaUploadInfo.allFiles().forEach { file ->
-            file.safeDelete()
-        }
-    }
-
     private fun resetPreparedMedia(sendActionState: MutableState<SendActionState>) {
-        sendActionState.value.mediaUploadInfoList()?.forEach(::cleanUp)
-        mediaSender.cleanUp()
         sendActionState.value = SendActionState.Idle
     }
 
@@ -655,6 +672,7 @@ class AttachmentsPreviewPresenter(
         items: List<Attachment>,
         mediaOptimizationConfigs: List<MediaOptimizationConfig>,
         batchCaption: String?,
+        into: TempDirectory,
         sendActionState: MutableState<SendActionState>,
     ) {
         val total = items.size
@@ -673,6 +691,7 @@ class AttachmentsPreviewPresenter(
                 )
                 val mediaUploadInfo = mediaSender.preProcessMedia(
                     uri = media.localMedia.uri,
+                    into = into.newChild(),
                     mimeType = media.localMedia.info.mimeType,
                     mediaOptimizationConfig = mediaOptimizationConfigs[index],
                 ).getOrThrow()
@@ -730,11 +749,9 @@ class AttachmentsPreviewPresenter(
             }
         }
         // Only once the batch has left, so nothing reclaims a file that is still in flight.
-        prepared.forEach { (media, mediaUploadInfo) ->
-            cleanUp(mediaUploadInfo)
+        prepared.forEach { (media, _) ->
             temporaryUriDeleter.delete(media.localMedia.uri)
         }
-        mediaSender.cleanUp()
     }
 
     private suspend fun sendPreProcessedMedia(
@@ -753,8 +770,6 @@ class AttachmentsPreviewPresenter(
         ).getOrThrow()
     }.fold(
         onSuccess = {
-            cleanUp(mediaUploadInfo)
-            // Reset the sendActionState to ensure that dialog is closed before the screen
             sendActionState.value = SendActionState.Done
 
             if (dismissAfterSend) {

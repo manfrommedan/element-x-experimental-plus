@@ -32,6 +32,7 @@ fun aNotificationData(
     roomJoinRule: JoinRule? = null,
     isNoisy: Boolean = false,
     senderAvatarUrl: String? = null,
+    canSendMessage: Boolean = true,
 ): NotificationData {
     return NotificationData(
         sessionId = A_SESSION_ID,
@@ -52,5 +53,6 @@ fun aNotificationData(
         content = content,
         hasMention = hasMention,
         roomJoinRule = roomJoinRule,
+        canSendMessage = canSendMessage,
     )
 }
