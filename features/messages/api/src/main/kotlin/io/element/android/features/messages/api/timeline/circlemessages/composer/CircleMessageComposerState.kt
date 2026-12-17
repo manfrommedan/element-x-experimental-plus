@@ -22,5 +22,6 @@ data class CircleMessageComposerState(
     val recordingProgress: Float = 0f,
     val remainingSeconds: Int = 60,
     val pendingRecording: CircleRecorderState.Finished? = null,
+    val caption: String = "",
     val eventSink: (CircleMessageComposerEvent) -> Unit,
 )

@@ -64,6 +64,8 @@ class FakeMediaSender(
     override suspend fun sendCircleMessage(
         uri: Uri,
         mimeType: String,
+        caption: String?,
+        formattedCaption: String?,
         inReplyToEventId: EventId?,
     ): Result<Unit> {
         return sendCircleMessageResult()

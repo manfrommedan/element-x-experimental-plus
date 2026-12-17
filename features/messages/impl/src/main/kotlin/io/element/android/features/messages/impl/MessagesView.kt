@@ -506,6 +506,10 @@ fun MessagesView(
             state.circleMessageComposerState.pendingRecording?.let { recording ->
                 CircleMessagePreviewDialog(
                     recording = recording,
+                    caption = state.circleMessageComposerState.caption,
+                    onCaptionChange = { caption ->
+                        state.circleMessageComposerState.eventSink(CircleMessageComposerEvent.SetCaption(caption))
+                    },
                     onSend = {
                         state.circleMessageComposerState.eventSink(CircleMessageComposerEvent.SendRecording)
                     },

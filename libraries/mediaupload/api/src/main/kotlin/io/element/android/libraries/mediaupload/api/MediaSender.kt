@@ -128,6 +128,8 @@ interface MediaSender {
     suspend fun sendCircleMessage(
         uri: Uri,
         mimeType: String,
+        caption: String? = null,
+        formattedCaption: String? = null,
         inReplyToEventId: EventId? = null,
     ): Result<Unit>
 

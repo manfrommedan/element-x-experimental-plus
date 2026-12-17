@@ -188,6 +188,8 @@ class DefaultMediaSender(
     override suspend fun sendCircleMessage(
         uri: Uri,
         mimeType: String,
+        caption: String?,
+        formattedCaption: String?,
         inReplyToEventId: EventId?,
     ): Result<Unit> {
         val directory = outgoingFiles.newDirectory()
@@ -207,8 +209,8 @@ class DefaultMediaSender(
                         file = videoInfo.file,
                         thumbnailFile = videoInfo.thumbnailFile,
                         videoInfo = videoInfo.videoInfo,
-                        caption = null,
-                        formattedCaption = null,
+                        caption = caption,
+                        formattedCaption = formattedCaption,
                         inReplyToEventId = inReplyToEventId,
                         circle = true,
                     ).flatMapCatching { uploadHandler ->

@@ -9,9 +9,11 @@ package io.element.android.features.messages.impl.circlemessages.composer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,6 +36,8 @@ import io.element.android.libraries.ui.strings.CommonStrings
 @Composable
 internal fun CircleMessagePreviewDialog(
     recording: CircleRecorderState.Finished,
+    caption: String,
+    onCaptionChange: (String) -> Unit,
     onSend: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -52,24 +56,33 @@ internal fun CircleMessagePreviewDialog(
         onDismissRequest = onDelete,
         title = { Text(stringResource(CommonStrings.screen_room_circle_message)) },
         text = {
-            if (LocalInspectionMode.current) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .background(ElementTheme.colors.bgSubtlePrimary),
-                )
-            } else {
-                AndroidView(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f),
-                    factory = { viewContext ->
-                        PlayerView(viewContext).apply {
-                            useController = true
-                            this.player = player
-                        }
-                    },
+            Column {
+                if (LocalInspectionMode.current) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .background(ElementTheme.colors.bgSubtlePrimary),
+                    )
+                } else {
+                    AndroidView(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f),
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                useController = true
+                                this.player = player
+                            }
+                        },
+                    )
+                }
+                OutlinedTextField(
+                    value = caption,
+                    onValueChange = onCaptionChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(CommonStrings.action_add_caption)) },
+                    singleLine = true,
                 )
             }
         },
@@ -95,6 +108,8 @@ internal fun CircleMessagePreviewDialogPreview() = ElementPreview {
             mimeType = "video/mp4",
             duration = kotlin.time.Duration.ZERO,
         ),
+        caption = "",
+        onCaptionChange = {},
         onSend = {},
         onDelete = {},
     )
