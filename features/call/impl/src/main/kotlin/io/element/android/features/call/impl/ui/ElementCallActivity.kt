@@ -80,12 +80,14 @@ class ElementCallActivity :
 
     private lateinit var presenter: Presenter<CallScreenState>
 
-    private data class PendingPermissionRequest(
+    private class PendingPermissionRequest(
         val permissions: Array<String>,
         val callback: RequestPermissionCallback,
     )
 
     private var requestPermissionCallback: RequestPermissionCallback? = null
+
+    private var isFileChooserActive: Boolean = false
 
     private val pendingPermissionRequests = ArrayDeque<PendingPermissionRequest>()
 
@@ -172,7 +174,10 @@ class ElementCallActivity :
                     },
                     requestPermissions = { permissions, callback ->
                         handleWebViewPermissionRequest(permissions, callback)
-                    }
+                    },
+                    onFileChooserActiveChanged = { active ->
+                        isFileChooserActive = active
+                    },
                 )
             }
         }
@@ -194,8 +199,8 @@ class ElementCallActivity :
         val pipEventSink by rememberUpdatedState(pipState.eventSink)
         DisposableEffect(Unit) {
             val listener = Runnable {
-                if (requestPermissionCallback != null) {
-                    Timber.tag(loggerTag.value).w("Ignoring onUserLeaveHint event because user is asked to grant permissions")
+                if (requestPermissionCallback != null || isFileChooserActive) {
+                    Timber.tag(loggerTag.value).w("Ignoring onUserLeaveHint event because a system permission or file picker is open")
                 } else {
                     pipEventSink(PictureInPictureEvent.EnterPictureInPicture)
                 }
@@ -230,6 +235,9 @@ class ElementCallActivity :
 
     override fun onDestroy() {
         super.onDestroy()
+        requestPermissionCallback = null
+        pendingPermissionRequests.clear()
+        isFileChooserActive = false
         audioFocus.releaseAudioFocus()
         CallForegroundService.stop(this)
         pictureInPicturePresenter.setPipView(null)

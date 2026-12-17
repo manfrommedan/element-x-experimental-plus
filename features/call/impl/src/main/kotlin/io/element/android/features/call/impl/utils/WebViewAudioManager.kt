@@ -35,6 +35,7 @@ import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -148,7 +149,7 @@ class WebViewAudioManager(
         }
     }
 
-    private var routeReportJob: Job? = null
+    private val routeReportJob = AtomicReference<Job?>(null)
 
     /**
      * Tells Element Call which device the audio is really coming out of.
@@ -158,13 +159,14 @@ class WebViewAudioManager(
      * on the loudspeaker with nothing to say otherwise.
      */
     private fun reportEffectiveRoute(deviceId: String?, debounce: Boolean = false) {
-        if (deviceId == null) return
-        routeReportJob?.cancel()
-        routeReportJob = coroutineScope.launch(Dispatchers.Main) {
+        if (deviceId == null || !isInCallMode.get()) return
+        val newJob = coroutineScope.launch(Dispatchers.Main) {
             if (debounce) delay(ROUTE_REPORT_DEBOUNCE_MS)
+            if (!isInCallMode.get()) return@launch
             Timber.d("Audio: reporting effective route $deviceId to Element Call")
             webView.evaluateJavascript("controls.setAudioDevice(\"$deviceId\");", null)
         }
+        routeReportJob.getAndSet(newJob)?.cancel()
     }
 
     /**
@@ -331,8 +333,7 @@ class WebViewAudioManager(
         // The ringback and any route we pinned for it must go before the callbacks check: a
         // call dropped while still ringing never registered them, and returning here used to
         // leave the tone ringing and the pin in place.
-        routeReportJob?.cancel()
-        routeReportJob = null
+        routeReportJob.getAndSet(null)?.cancel()
         setRingbackPlaying(false)
         releasePinnedRingRoute(force = true)
 
@@ -360,11 +361,12 @@ class WebViewAudioManager(
      * tone on the voice call stream follows the call route from the first pulse.
      */
     private var ringbackTone: ToneGenerator? = null
-    private var ringbackJob: Job? = null
+    private val ringbackJob = AtomicReference<Job?>(null)
 
     private fun setRingbackPlaying(playing: Boolean) {
         if (playing) {
-            if (ringbackTone != null || ringbackJob?.isActive == true) return
+            if (!isInCallMode.get()) return
+            if (ringbackTone != null || ringbackJob.get()?.isActive == true) return
             // Nothing has picked a route yet at this point, so the first pulses would follow
             // whatever the system was doing before the call, which is the loudspeaker. Pin the
             // call route for the dialing phase and wait briefly for setCommunicationDevice to
@@ -379,17 +381,18 @@ class WebViewAudioManager(
                     targetRoute = device
                 }
             }
-            ringbackJob = coroutineScope.launch(Dispatchers.Main) {
+            val newJob = coroutineScope.launch(Dispatchers.Main) {
                 targetRoute?.let { awaitCommunicationDeviceRoute(it) }
+                if (!isInCallMode.get()) return@launch
                 ringbackTone = runCatchingExceptions {
                     ToneGenerator(AudioManager.STREAM_VOICE_CALL, RINGBACK_VOLUME).apply {
                         startTone(ToneGenerator.TONE_SUP_RINGTONE)
                     }
                 }.onFailure { Timber.w(it, "Audio: could not start the ringback tone") }.getOrNull()
             }
+            ringbackJob.getAndSet(newJob)?.cancel()
         } else {
-            ringbackJob?.cancel()
-            ringbackJob = null
+            ringbackJob.getAndSet(null)?.cancel()
             ringbackTone?.runCatchingExceptions {
                 stopTone()
                 release()

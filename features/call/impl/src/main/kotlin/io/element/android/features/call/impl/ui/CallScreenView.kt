@@ -68,6 +68,7 @@ internal fun CallScreenView(
     onConsoleMessage: (ConsoleMessage) -> Unit,
     requestPermissions: (Array<String>, RequestPermissionCallback) -> Unit,
     modifier: Modifier = Modifier,
+    onFileChooserActiveChanged: (Boolean) -> Unit = {},
 ) {
     var callWebView by remember { mutableStateOf<WebView?>(null) }
 
@@ -107,13 +108,17 @@ internal fun CallScreenView(
         val fileChooserLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent(),
         ) { uri ->
+            onFileChooserActiveChanged(false)
             pendingFilePathCallback?.onReceiveValue(uri?.let { arrayOf(it) })
             pendingFilePathCallback = null
         }
         DisposableEffect(Unit) {
             onDispose {
-                pendingFilePathCallback?.onReceiveValue(null)
-                pendingFilePathCallback = null
+                if (pendingFilePathCallback != null) {
+                    onFileChooserActiveChanged(false)
+                    pendingFilePathCallback?.onReceiveValue(null)
+                    pendingFilePathCallback = null
+                }
             }
         }
 
@@ -133,11 +138,13 @@ internal fun CallScreenView(
                 val mimeType = fileChooserParams?.acceptTypes
                     ?.firstOrNull { it.isNotBlank() }
                     ?: "image/*"
+                onFileChooserActiveChanged(true)
                 runCatching {
                     fileChooserLauncher.launch(mimeType)
                     true
                 }.getOrElse { error ->
                     Timber.w(error, "Failed to launch WebView file chooser")
+                    onFileChooserActiveChanged(false)
                     pendingFilePathCallback?.onReceiveValue(null)
                     pendingFilePathCallback = null
                     false
