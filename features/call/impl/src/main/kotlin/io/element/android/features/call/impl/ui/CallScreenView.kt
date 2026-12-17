@@ -9,19 +9,24 @@
 package io.element.android.features.call.impl.ui
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,6 +103,20 @@ internal fun CallScreenView(
             }
         }
 
+        var pendingFilePathCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+        val fileChooserLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.GetContent(),
+        ) { uri ->
+            pendingFilePathCallback?.onReceiveValue(uri?.let { arrayOf(it) })
+            pendingFilePathCallback = null
+        }
+        DisposableEffect(Unit) {
+            onDispose {
+                pendingFilePathCallback?.onReceiveValue(null)
+                pendingFilePathCallback = null
+            }
+        }
+
         CallWebView(
             modifier = modifier.consumeWindowInsets(WindowInsets.systemBars).fillMaxSize(),
             url = state.urlState,
@@ -108,6 +127,22 @@ internal fun CallScreenView(
                 requestPermissions(androidPermissions.toTypedArray(), callback)
             },
             onConsoleMessage = onConsoleMessage,
+            onShowFileChooser = { filePathCallback, fileChooserParams ->
+                pendingFilePathCallback?.onReceiveValue(null)
+                pendingFilePathCallback = filePathCallback
+                val mimeType = fileChooserParams?.acceptTypes
+                    ?.firstOrNull { it.isNotBlank() }
+                    ?: "image/*"
+                runCatching {
+                    fileChooserLauncher.launch(mimeType)
+                    true
+                }.getOrElse { error ->
+                    Timber.w(error, "Failed to launch WebView file chooser")
+                    pendingFilePathCallback?.onReceiveValue(null)
+                    pendingFilePathCallback = null
+                    false
+                }
+            },
             onCreateWebView = { webView ->
                 callWebView = webView
                 webView.addBackHandler(onBackPressed = ::handleBack)
@@ -184,6 +219,7 @@ private fun CallWebView(
     userAgent: String,
     onPermissionsRequest: (PermissionRequest) -> Unit,
     onConsoleMessage: (ConsoleMessage) -> Unit,
+    onShowFileChooser: (ValueCallback<Array<Uri>>?, WebChromeClient.FileChooserParams?) -> Boolean,
     onCreateWebView: (WebView) -> Unit,
     onDestroyWebView: (WebView) -> Unit,
     modifier: Modifier = Modifier,
@@ -202,6 +238,7 @@ private fun CallWebView(
                         userAgent = userAgent,
                         onPermissionsRequested = onPermissionsRequest,
                         onConsoleMessage = onConsoleMessage,
+                        onShowFileChooser = onShowFileChooser,
                     )
                 }
             },
@@ -223,6 +260,7 @@ private fun WebView.setup(
     userAgent: String,
     onPermissionsRequested: (PermissionRequest) -> Unit,
     onConsoleMessage: (ConsoleMessage) -> Unit,
+    onShowFileChooser: (ValueCallback<Array<Uri>>?, WebChromeClient.FileChooserParams?) -> Boolean,
 ) {
     layoutParams = ViewGroup.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -250,6 +288,12 @@ private fun WebView.setup(
             onConsoleMessage(consoleMessage)
             return true
         }
+
+        override fun onShowFileChooser(
+            webView: WebView?,
+            filePathCallback: ValueCallback<Array<Uri>>?,
+            fileChooserParams: FileChooserParams?,
+        ): Boolean = onShowFileChooser(filePathCallback, fileChooserParams)
     }
 }
 

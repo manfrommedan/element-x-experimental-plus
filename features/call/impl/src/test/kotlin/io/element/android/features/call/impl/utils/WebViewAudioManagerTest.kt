@@ -111,6 +111,22 @@ class WebViewAudioManagerTest {
     }
 
     @Test
+    fun `playback start keeps a pinned bluetooth route instead of tearing down SCO`() = runTest {
+        useDevices(bluetooth(), earpiece(), loudspeaker())
+        val manager = newManager(this, isAudioOnlyCall = true)
+        manager.onCallStarted()
+
+        manager.simulateRinging(true)
+        mainDispatcher.scheduler.advanceUntilIdle()
+        assertThat(audioManager.communicationDevice?.type).isEqualTo(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+
+        manager.simulatePlaybackStarted()
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(audioManager.communicationDevice?.type).isEqualTo(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+    }
+
+    @Test
     fun `call stop clears the ring pin even when nothing ever played`() = runTest {
         useDevices(earpiece(), loudspeaker())
         val manager = newManager(this, isAudioOnlyCall = true)
@@ -136,6 +152,8 @@ class WebViewAudioManagerTest {
     private fun useDevices(vararg devices: AudioDeviceInfo) {
         shadowOf(audioManager).setAvailableCommunicationDevices(devices.toList())
     }
+
+    private fun bluetooth(): AudioDeviceInfo = aDeviceInfo(id = 3, type = AudioDeviceInfo.TYPE_BLUETOOTH_SCO, name = "bluetooth")
 
     private fun earpiece(): AudioDeviceInfo = aDeviceInfo(id = 1, type = AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, name = "earpiece")
 

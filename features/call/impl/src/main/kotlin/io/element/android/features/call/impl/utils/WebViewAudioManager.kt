@@ -24,6 +24,7 @@ import androidx.core.content.getSystemService
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -139,13 +140,15 @@ class WebViewAudioManager(
     @get:RequiresApi(Build.VERSION_CODES.S)
     private val commsDeviceChangedListener by lazy {
         AudioManager.OnCommunicationDeviceChangedListener { device ->
-            // Whoever moved the route, Element Call is told where it actually ended up. Forcing the
-            // route back to what Element Call last asked for is how this used to work, and it turned
-            // every disagreement into a tug of war with the WebView's own audio stack.
+            // Whoever moved the route, Element Call is told where it actually ended up —
+            // debounced so transient intermediate hops during Bluetooth SCO setup/teardown
+            // (e.g. BT -> earpiece -> speaker) do not flicker the picker or mute the camera.
             Timber.d("Audio device changed, type: ${device?.id}")
-            reportEffectiveRoute(device?.id?.toString())
+            reportEffectiveRoute(device?.id?.toString(), debounce = true)
         }
     }
+
+    private var routeReportJob: Job? = null
 
     /**
      * Tells Element Call which device the audio is really coming out of.
@@ -154,9 +157,11 @@ class WebViewAudioManager(
      * refused still looked applied: the user tapped the earpiece, the UI moved, and the call stayed
      * on the loudspeaker with nothing to say otherwise.
      */
-    private fun reportEffectiveRoute(deviceId: String?) {
+    private fun reportEffectiveRoute(deviceId: String?, debounce: Boolean = false) {
         if (deviceId == null) return
-        coroutineScope.launch(Dispatchers.Main) {
+        routeReportJob?.cancel()
+        routeReportJob = coroutineScope.launch(Dispatchers.Main) {
+            if (debounce) delay(ROUTE_REPORT_DEBOUNCE_MS)
             Timber.d("Audio: reporting effective route $deviceId to Element Call")
             webView.evaluateJavascript("controls.setAudioDevice(\"$deviceId\");", null)
         }
@@ -326,8 +331,10 @@ class WebViewAudioManager(
         // The ringback and any route we pinned for it must go before the callbacks check: a
         // call dropped while still ringing never registered them, and returning here used to
         // leave the tone ringing and the pin in place.
+        routeReportJob?.cancel()
+        routeReportJob = null
         setRingbackPlaying(false)
-        releasePinnedRingRoute()
+        releasePinnedRingRoute(force = true)
 
         abandonVoipAudioFocus()
 
@@ -353,27 +360,36 @@ class WebViewAudioManager(
      * tone on the voice call stream follows the call route from the first pulse.
      */
     private var ringbackTone: ToneGenerator? = null
+    private var ringbackJob: Job? = null
 
     private fun setRingbackPlaying(playing: Boolean) {
         if (playing) {
-            if (ringbackTone != null) return
+            if (ringbackTone != null || ringbackJob?.isActive == true) return
             // Nothing has picked a route yet at this point, so the first pulses would follow
             // whatever the system was doing before the call, which is the loudspeaker. Pin the
-            // call route for the dialing phase only; releasePinnedRingRoute hands it back once
-            // the call's own media is up.
+            // call route for the dialing phase and wait briefly for setCommunicationDevice to
+            // settle before starting ToneGenerator so the very first pulse lands on the earpiece
+            // or headset instead of leaking onto the loudspeaker.
+            var targetRoute: AudioDeviceInfo? = null
             if (previousSelectedDevice == null && pinnedRingRoute == null) {
                 listAudioDevices().firstOrNull()?.let { device ->
                     Timber.d("Audio: pinning route for ringback: ${deviceName(device.type, device.productName.toString())}")
                     audioManager.selectAudioDevice(device)
                     pinnedRingRoute = device
+                    targetRoute = device
                 }
             }
-            ringbackTone = runCatchingExceptions {
-                ToneGenerator(AudioManager.STREAM_VOICE_CALL, RINGBACK_VOLUME).apply {
-                    startTone(ToneGenerator.TONE_SUP_RINGTONE)
-                }
-            }.onFailure { Timber.w(it, "Audio: could not start the ringback tone") }.getOrNull()
+            ringbackJob = coroutineScope.launch(Dispatchers.Main) {
+                targetRoute?.let { awaitCommunicationDeviceRoute(it) }
+                ringbackTone = runCatchingExceptions {
+                    ToneGenerator(AudioManager.STREAM_VOICE_CALL, RINGBACK_VOLUME).apply {
+                        startTone(ToneGenerator.TONE_SUP_RINGTONE)
+                    }
+                }.onFailure { Timber.w(it, "Audio: could not start the ringback tone") }.getOrNull()
+            }
         } else {
+            ringbackJob?.cancel()
+            ringbackJob = null
             ringbackTone?.runCatchingExceptions {
                 stopTone()
                 release()
@@ -383,17 +399,40 @@ class WebViewAudioManager(
     }
 
     /**
+     * Waits briefly for Android's asynchronous [AudioManager.setCommunicationDevice] transition
+     * to apply so the first ringback pulse does not play on the previous route (loudspeaker).
+     */
+    private suspend fun awaitCommunicationDeviceRoute(target: AudioDeviceInfo) {
+        if (!usesCommunicationDeviceApi || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            delay(LEGACY_RINGBACK_SETTLE_MS)
+            return
+        }
+        var waitedMs = 0L
+        while (waitedMs < RINGBACK_ROUTE_SETTLE_TIMEOUT_MS) {
+            if (audioManager.communicationDevice?.id == target.id) return
+            delay(RINGBACK_ROUTE_POLL_INTERVAL_MS)
+            waitedMs += RINGBACK_ROUTE_POLL_INTERVAL_MS
+        }
+    }
+
+    /**
      * Hands the communication route back to Element Call's own audio stack.
      *
      * If Element Call (or the user through its picker) has already named a device, the pin we
      * placed for the ringback is obsolete and simply forgotten; otherwise it is actively
-     * cleared so that whoever controls audio from here owns it alone.
+     * cleared so that whoever controls audio from here owns it alone. Bluetooth SCO pins are
+     * kept across media startup because tearing down and re-opening SCO mid-handshake breaks
+     * hardware AEC and causes echo for the remote party.
      */
-    private fun releasePinnedRingRoute() {
-        pinnedRingRoute ?: return
+    private fun releasePinnedRingRoute(force: Boolean = false) {
+        val pinned = pinnedRingRoute ?: return
         pinnedRingRoute = null
-        if (previousSelectedDevice != null) {
+        if (!force && previousSelectedDevice != null) {
             Timber.d("Audio: keeping route, Element Call picked a device by itself")
+            return
+        }
+        if (!force && pinned.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+            Timber.d("Audio: keeping pinned Bluetooth SCO route across media startup")
             return
         }
         Timber.d("Audio: releasing ring route pin")
@@ -453,15 +492,13 @@ class WebViewAudioManager(
         webView.evaluateJavascript("controls.onAudioPlaybackStarted = () => { androidNativeBridge.onTrackReady(); };", null)
         Timber.d("Adding callback in controls.onAudioDeviceSelect")
         webView.evaluateJavascript("controls.onAudioDeviceSelect = (id) => { androidNativeBridge.setAudioDevice(id); };", null)
-        // Only the dialler hands its ringback over. Without the flag Element Call keeps playing its
-        // own, exactly as it does everywhere else.
-        if (isAudioOnlyCall) {
-            Timber.d("Adding callback in controls.onRingingChanged")
-            webView.evaluateJavascript(
-                "controls.onRingingChanged = (ringing) => { androidNativeBridge.setRinging(ringing); };",
-                null,
-            )
-        }
+        // Always register onRingingChanged: only Element Call's phoneVoiceLayout dialler calls it,
+        // and group voice calls may enter with isAudioOnlyCall=false while still passing phoneVoiceLayout=true.
+        Timber.d("Adding callback in controls.onRingingChanged")
+        webView.evaluateJavascript(
+            "controls.onRingingChanged = (ringing) => { androidNativeBridge.setRinging(ringing); };",
+            null,
+        )
     }
 
     /**
@@ -519,19 +556,23 @@ class WebViewAudioManager(
     private fun AudioManager.selectAudioDevice(device: AudioDeviceInfo?) {
         if (usesCommunicationDeviceApi) {
             if (device != null) {
-                val applied = runCatchingExceptions {
-                    Timber.d("Setting communication device: ${device.id} - ${deviceName(device.type, device.productName.toString())}")
-                    setCommunicationDevice(device)
-                }.onFailure {
-                    Timber.e(it, "Could not set communication device.")
-                }.getOrDefault(false)
-                if (!applied) {
-                    // Some vendors reject setCommunicationDevice while their own stack is mid-handover.
-                    // Falling back keeps the route honest instead of leaving the user on the loudspeaker.
-                    Timber.w("Audio: setCommunicationDevice refused ${device.id}, falling back to the legacy route")
-                    selectAudioDeviceLegacy(device)
-                    // The refusal means no listener callback is coming, so report what we settled on.
-                    reportEffectiveRoute(communicationDevice?.id?.toString() ?: device.id.toString())
+                if (communicationDevice?.id == device.id) {
+                    Timber.d("Audio: communication device ${device.id} is already active, skipping re-select")
+                } else {
+                    val applied = runCatchingExceptions {
+                        Timber.d("Setting communication device: ${device.id} - ${deviceName(device.type, device.productName.toString())}")
+                        setCommunicationDevice(device)
+                    }.onFailure {
+                        Timber.e(it, "Could not set communication device.")
+                    }.getOrDefault(false)
+                    if (!applied) {
+                        // Some vendors reject setCommunicationDevice while their own stack is mid-handover.
+                        // Falling back keeps the route honest instead of leaving the user on the loudspeaker.
+                        Timber.w("Audio: setCommunicationDevice refused ${device.id}, falling back to the legacy route")
+                        selectAudioDeviceLegacy(device)
+                        // The refusal means no listener callback is coming, so report what we settled on.
+                        reportEffectiveRoute(communicationDevice?.id?.toString() ?: device.id.toString())
+                    }
                 }
             } else {
                 runCatchingExceptions {
@@ -609,6 +650,10 @@ class WebViewAudioManager(
     private companion object {
         const val QUIET_CALL_VOLUME_FLOOR_RATIO = 0.5f
         const val AUDIBLE_CALL_VOLUME_TARGET_RATIO = 0.8f
+        const val ROUTE_REPORT_DEBOUNCE_MS = 180L
+        const val RINGBACK_ROUTE_SETTLE_TIMEOUT_MS = 300L
+        const val RINGBACK_ROUTE_POLL_INTERVAL_MS = 25L
+        const val LEGACY_RINGBACK_SETTLE_MS = 150L
     }
 }
 
