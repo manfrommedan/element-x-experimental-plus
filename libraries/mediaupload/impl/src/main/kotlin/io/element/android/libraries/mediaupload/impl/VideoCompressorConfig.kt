@@ -23,18 +23,26 @@ internal object VideoCompressorConfigFactory {
     fun create(
         metadata: VideoFileMetadata?,
         preset: VideoCompressionPreset,
+        squareCropTo: Int? = null,
     ): VideoCompressorConfig {
         val width = metadata?.width?.takeIf { it >= 0 } ?: Int.MAX_VALUE
         val height = metadata?.height?.takeIf { it >= 0 } ?: Int.MAX_VALUE
+        val rotation = metadata?.rotation ?: 0
         val originalFrameRate = metadata?.frameRate?.takeIf { it >= 0 } ?: DEFAULT_FRAME_RATE
 
-        val resizer = preset.compressorHelper()
+        val outputSize = if (squareCropTo != null) {
+            val outputSide = min(croppedSquareSide(width, height, rotation), squareCropTo)
+            Size(outputSide, outputSide)
+        } else {
+            Size(width, height)
+        }
+        val resizer = squareCropTo?.let { VideoCompressorHelper(min(it, outputSize.width)) } ?: preset.compressorHelper()
 
         // If we are resizing, we also want to reduce the frame rate to the default value (30fps)
         val newFrameRate = min(originalFrameRate, DEFAULT_FRAME_RATE)
 
         // If we need to resize the video, we also want to recalculate the bitrate
-        val optimalBitrate = resizer.calculateOptimalBitrate(Size(width, height), newFrameRate).toInt()
+        val optimalBitrate = resizer.calculateOptimalBitrate(outputSize, newFrameRate).toInt()
 
         // METADATA_KEY_BITRATE covers the whole container, video plus audio, so it can only
         // over-estimate the video track. That still makes it a safe ceiling: encoding above what
@@ -46,8 +54,9 @@ internal object VideoCompressorConfigFactory {
 
         // Nothing to scale down and nothing to shave off the bitrate: a re-encode would only cost
         // time and quality. Ask for a remux instead, which still runs through the muxer that strips
-        // the metadata.
-        val canRemux = metadata != null &&
+        // the metadata. Never remux when square-cropping (circles require the crop effect).
+        val canRemux = squareCropTo == null &&
+            metadata != null &&
             sourceBitrate != null &&
             sourceBitrate <= optimalBitrate &&
             resizer.getOutputSize(Size(width, height)) == Size(width, height)

@@ -153,6 +153,38 @@ class VideoCompressorConfigFactoryTest : RobolectricTest() {
     }
 
     @Test
+    fun `square crop bitrate is based on the output square not the letterboxed source`() {
+        val metadata = VideoFileMetadata(width = 1920, height = 1080, bitrate = 8_000_000, frameRate = 30, rotation = 0)
+
+        val config = VideoCompressorConfigFactory.create(
+            metadata = metadata,
+            preset = VideoCompressionPreset.STANDARD,
+            squareCropTo = 512,
+        )
+
+        // 512 * 512 * 0.1 * 30
+        assertThat(config.newBitRate).isEqualTo(786_432)
+        assertThat(config.videoCompressorHelper.maxSize).isEqualTo(512)
+        assertThat(config.canRemux).isFalse()
+    }
+
+    @Test
+    fun `square crop smaller than the cap keeps the cropped side and does not upscale bitrate`() {
+        val metadata = VideoFileMetadata(width = 640, height = 480, bitrate = 2_000_000, frameRate = 30, rotation = 0)
+
+        val config = VideoCompressorConfigFactory.create(
+            metadata = metadata,
+            preset = VideoCompressionPreset.STANDARD,
+            squareCropTo = 512,
+        )
+
+        // 480 * 480 * 0.1 * 30
+        assertThat(config.newBitRate).isEqualTo(691_200)
+        assertThat(config.videoCompressorHelper.maxSize).isEqualTo(480)
+        assertThat(config.canRemux).isFalse()
+    }
+
+    @Test
     fun `a source that already fits the preset is remuxed instead of re-encoded`() {
         // Given
         val metadata = VideoFileMetadata(width = 1280, height = 720, bitrate = 1_500_000, frameRate = 30, rotation = 0)

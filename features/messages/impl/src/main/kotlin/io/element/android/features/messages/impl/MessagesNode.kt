@@ -33,6 +33,7 @@ import io.element.android.compound.theme.ElementTheme
 import io.element.android.features.call.api.CallSummaryStore
 import io.element.android.features.knockrequests.api.banner.KnockRequestsBannerRenderer
 import io.element.android.features.messages.impl.actionlist.ActionListPresenter
+import io.element.android.features.messages.impl.circlemessages.timeline.CircleMessagePlayer
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemActionPostProcessor
 import io.element.android.features.messages.impl.attachments.Attachment
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
@@ -107,6 +108,7 @@ class MessagesNode(
     private val timelineItemPresenterFactories: TimelineItemPresenterFactories,
     private val urlPreviewService: UrlPreviewService,
     private val mediaPlayer: MediaPlayer,
+    private val circleMessagePlayer: CircleMessagePlayer,
     private val permalinkParser: PermalinkParser,
     private val knockRequestsBannerRenderer: KnockRequestsBannerRenderer,
     private val roomMemberModerationRenderer: RoomMemberModerationRenderer,
@@ -170,6 +172,7 @@ class MessagesNode(
             },
             onDestroy = {
                 mediaPlayer.close()
+                circleMessagePlayer.close()
             }
         )
     }

@@ -70,6 +70,7 @@ fun TimelineItemEventContent.canBeForwarded(): Boolean =
         is TimelineItemAudioContent,
         is TimelineItemVideoContent,
         is TimelineItemVoiceContent,
+        is TimelineItemCircleContent,
         is TimelineItemGalleryContent,
         is TimelineItemAttachmentsContent -> true
         // Live location shares can't be forwarded, the SDK rejects them, so we only show the option for static locations
@@ -102,6 +103,7 @@ fun TimelineItemEventContent.canReact(): Boolean =
         is TimelineItemLocationContent,
         is TimelineItemPollContent,
         is TimelineItemVoiceContent,
+        is TimelineItemCircleContent,
         is TimelineItemVideoContent,
         is TimelineItemGalleryContent,
         is TimelineItemAttachmentsContent -> true
@@ -132,6 +134,7 @@ fun TimelineItemEventContent.opensMediaViewer(): Boolean =
         is TimelineItemStickerContent,
         is TimelineItemPollContent,
         is TimelineItemVoiceContent,
+        is TimelineItemCircleContent,
         is TimelineItemStateContent,
         is TimelineItemRedactedContent,
         is TimelineItemLegacyCallInviteContent,
@@ -156,6 +159,7 @@ fun TimelineItemEventContent.isBulkSelectable(): Boolean =
         is TimelineItemPollContent,
         is TimelineItemVoiceContent,
         is TimelineItemVideoContent,
+        is TimelineItemCircleContent,
         is TimelineItemGalleryContent,
         is TimelineItemAttachmentsContent -> true
         is TimelineItemStateContent,
@@ -254,6 +258,7 @@ fun TimelineItemEventContentWithAttachment.duration(): Duration? {
         is TimelineItemAudioContent -> duration
         is TimelineItemVideoContent -> duration
         is TimelineItemVoiceContent -> duration
+        is TimelineItemCircleContent -> duration
         is TimelineItemImageContent,
         is TimelineItemFileContent,
         is TimelineItemStickerContent -> null
@@ -264,6 +269,7 @@ fun TimelineItemEventContentWithAttachment.blurHash(): String? {
     return when (this) {
         is TimelineItemImageContent -> blurhash
         is TimelineItemVideoContent -> blurHash
+        is TimelineItemCircleContent -> blurHash
         is TimelineItemStickerContent -> blurhash
         is TimelineItemAudioContent,
         is TimelineItemFileContent,

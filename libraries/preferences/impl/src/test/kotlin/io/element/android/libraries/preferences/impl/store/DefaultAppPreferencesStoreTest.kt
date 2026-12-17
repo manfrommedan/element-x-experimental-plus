@@ -154,6 +154,19 @@ class DefaultAppPreferencesStoreTest {
     }
 
     @Test
+    fun `composer media mode defaults to voice`() = runTest {
+        val store = createStore()
+        assertThat(store.getLastComposerMediaModeFlow().first()).isEqualTo("voice")
+    }
+
+    @Test
+    fun `composer media mode persists updates`() = runTest {
+        val store = createStore()
+        store.setLastComposerMediaMode("circle")
+        assertThat(store.getLastComposerMediaModeFlow().first()).isEqualTo("circle")
+    }
+
+    @Test
     fun `other accounts expanded state persists updates`() = runTest {
         val store = createStore()
 

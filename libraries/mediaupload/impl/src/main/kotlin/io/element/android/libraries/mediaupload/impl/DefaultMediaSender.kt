@@ -185,6 +185,40 @@ class DefaultMediaSender(
             .handleSendResult(mediaId(uri), directory = directory)
     }
 
+    override suspend fun sendCircleMessage(
+        uri: Uri,
+        mimeType: String,
+        inReplyToEventId: EventId?,
+    ): Result<Unit> {
+        val directory = outgoingFiles.newDirectory()
+        return preProcessor
+            .process(
+                uri = uri,
+                mimeType = mimeType,
+                into = directory,
+                mediaOptimizationConfig = mediaOptimizationConfigProvider.get().copy(
+                    squareCropTo = CIRCLE_VIDEO_SIZE,
+                ),
+            )
+            .flatMapCatching { info ->
+                val videoInfo = info as MediaUploadInfo.Video
+                withTimeline { timeline ->
+                    timeline.sendVideo(
+                        file = videoInfo.file,
+                        thumbnailFile = videoInfo.thumbnailFile,
+                        videoInfo = videoInfo.videoInfo,
+                        caption = null,
+                        formattedCaption = null,
+                        inReplyToEventId = inReplyToEventId,
+                        circle = true,
+                    ).flatMapCatching { uploadHandler ->
+                        uploadHandler.await()
+                    }
+                }
+            }
+            .handleSendResult(mediaId(uri), directory = directory)
+    }
+
     override suspend fun sendGallery(
         mediaUploadInfos: List<MediaUploadInfo>,
         caption: String?,
@@ -327,3 +361,5 @@ class DefaultMediaSender(
 
 private fun mediaId(uri: Uri?): String = uri?.path.orEmpty().hash()
 private fun mediaId(file: File): String = file.path.orEmpty().hash()
+
+private const val CIRCLE_VIDEO_SIZE = 512

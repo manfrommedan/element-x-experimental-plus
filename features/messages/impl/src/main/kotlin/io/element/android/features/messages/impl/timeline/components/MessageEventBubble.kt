@@ -69,6 +69,7 @@ fun MessageEventBubble(
     modifier: Modifier = Modifier,
     customBackgroundColor: Color? = null,
     borderColor: Color? = null,
+    showRipple: Boolean = true,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val bubbleShape = remember(state) { MessageEventBubbleDefaults.shape(state.cutTopStart, state.groupPosition, state.isMine) }
@@ -79,7 +80,7 @@ fun MessageEventBubble(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-                indication = ripple(focusRingShape = bubbleShape),
+                indication = ripple(focusRingShape = bubbleShape).takeIf { showRipple },
                 interactionSource = interactionSource
             )
             .onKeyboardContextMenuAction(onLongClick)

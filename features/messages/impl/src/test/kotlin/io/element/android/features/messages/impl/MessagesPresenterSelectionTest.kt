@@ -559,6 +559,7 @@ class MessagesPresenterSelectionTest {
             shareableLinkBuilder = io.element.android.libraries.matrix.test.permalink.FakeShareableLinkBuilder(),
             composerPresenter = messageComposerPresenter,
             voiceMessageComposerPresenterFactory = FakeDefaultVoiceMessageComposerPresenterFactory(backgroundScope),
+            circleMessageComposerPresenterFactory = io.element.android.features.messages.test.timeline.circlemessages.composer.FakeDefaultCircleMessageComposerPresenterFactory(backgroundScope),
             timelinePresenter = { aTimelineState(timelineItems = timelineItems, eventSink = timelineEventSink) },
             timelineProtectionPresenter = { aTimelineProtectionState() },
             identityChangeStatePresenter = { anIdentityChangeState() },
@@ -588,6 +589,7 @@ class MessagesPresenterSelectionTest {
             addRecentEmoji = addRecentEmoji,
             markAsFullyRead = markAsFullyRead,
             liveLocationShareManager = liveLocationShareManager,
+            appPreferencesStore = io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore(),
             sessionCoroutineScope = backgroundScope,
             matrixClient = FakeMatrixClient(),
             selectionSaveCoordinator = selectionSaveCoordinator ?: SelectionSaveCoordinator(

@@ -86,6 +86,7 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItemThre
 import io.element.android.features.messages.impl.timeline.model.bubble.BubbleState
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAudioContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemCircleContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEncryptedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemFileContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemGalleryContent
@@ -611,8 +612,10 @@ private fun TimelineItemEventRowContent(
             interactionSource = interactionSource,
             onClick = onContentClick,
             onLongClick = onLongClick,
-            customBackgroundColor = dangerousContentBubbleColor,
+            customBackgroundColor = dangerousContentBubbleColor
+                ?: Color.Transparent.takeIf { event.content is TimelineItemCircleContent },
             borderColor = borderColor,
+            showRipple = event.content !is TimelineItemCircleContent,
         ) {
             MessageEventBubbleContent(
                 event = event,
@@ -1040,6 +1043,7 @@ private fun MessageEventBubbleContent(
             is TimelineItemGalleryContent -> if (content.showCaption) TimestampPosition.Aligned else TimestampPosition.Below
             is TimelineItemAttachmentsContent -> if (content.showCaption) TimestampPosition.Aligned else TimestampPosition.Below
             is TimelineItemStickerContent -> TimestampPosition.Overlay
+            is TimelineItemCircleContent -> TimestampPosition.Overlay
             is TimelineItemLocationContent -> {
                 val content = content.ensureActiveLiveLocation()
                 val shouldHide = content.mode is TimelineItemLocationContent.Mode.Live &&
@@ -1070,6 +1074,7 @@ private fun MessageEventBubbleContent(
             is TimelineItemGalleryContent -> ContentPadding.CaptionedMedia
             is TimelineItemAttachmentsContent -> ContentPadding.CaptionedMedia
             is TimelineItemStickerContent,
+            is TimelineItemCircleContent,
             is TimelineItemLocationContent -> ContentPadding.Media
             is TimelineItemTextBasedContent,
             is TimelineItemAudioContent,
@@ -1089,7 +1094,7 @@ private fun MessageEventBubbleContent(
         timestampPosition = timestampPosition,
         paddingBehaviour = paddingBehaviour,
         inReplyToDetails = event.inReplyTo,
-        canShrinkContent = event.content is TimelineItemVoiceContent,
+        canShrinkContent = event.content is TimelineItemVoiceContent || event.content is TimelineItemCircleContent,
         modifier = bubbleModifier,
     )
 }

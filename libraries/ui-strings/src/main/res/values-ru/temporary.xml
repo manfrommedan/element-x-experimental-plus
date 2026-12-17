@@ -43,4 +43,12 @@
     <string name="screen_selfpush_settings_enable">"Использовать встроенный push"</string>
     <string name="common_on">"Вкл"</string>
     <string name="common_off">"Выкл"</string>
+    <string name="a11y_circle_message_record">"Записать видеосообщение."</string>
+    <string name="a11y_circle_message_stop_recording">"Остановить запись видеосообщения"</string>
+    <string name="a11y_circle_message_switch_camera">"Переключить камеру"</string>
+    <string name="screen_room_circle_message">"Видеосообщение"</string>
+    <string name="common_circle_message">"Кружок"</string>
+    <string name="error_missing_camera_circle_rationale_android">"Чтобы записать кружок, предоставьте %1$s доступ к камере."</string>
+    <string name="error_missing_microphone_circle_rationale_android">"Чтобы записать кружок, предоставьте %1$s доступ к микрофону."</string>
+    <string name="error_failed_uploading_circle_message">"Не удалось загрузить видеосообщение."</string>
 </resources>
