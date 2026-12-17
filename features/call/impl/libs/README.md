@@ -25,11 +25,12 @@ cp -R dist/* embedded/android/lib/src/main/assets/element-call/
 # 3. Build the AAR
 #    EC_VERSION is a cosmetic label only (flatDir resolves the AAR by file name,
 #    not version). Keep it on the upstream Element Call base tag this fork
-#    tracks. The shipped AAR is built from merge commit 63cdb603 on top of
-#    upstream v0.28.2, with the fork's phone-voice UI and .well-known SFU
-#    discovery preserved.
+#    tracks. The shipped AAR is built from commit 0bee0f950 on top of
+#    upstream origin/main (e45b73157 / v0.30.0-rc.1), with the fork's phone-voice
+#    UI, .well-known SFU discovery, Android audio route fixes, and mobile video
+#    effects (blur, custom backgrounds, face light) preserved.
 cd embedded/android
-EC_VERSION=0.28.2-plus ./gradlew :lib:assembleRelease
+EC_VERSION=0.30.0-plus ./gradlew :lib:assembleRelease
 
 # 4. Drop it here
 cp lib/build/outputs/aar/lib-release.aar \
