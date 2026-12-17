@@ -450,8 +450,11 @@ class WebViewAudioManager(
     private fun registerWebViewDeviceSelectedCallback() {
         val webViewAudioDeviceSelectedCallback = AndroidWebViewAudioBridge(
             onAudioDeviceSelected = { selectedDeviceId ->
-                previousSelectedDevice = listAudioDevices().find { it.id.toString() == selectedDeviceId }
-                audioManager.selectAudioDevice(selectedDeviceId)
+                coroutineScope.launch(Dispatchers.Main) {
+                    if (!isInCallMode.get()) return@launch
+                    previousSelectedDevice = listAudioDevices().find { it.id.toString() == selectedDeviceId }
+                    audioManager.selectAudioDevice(selectedDeviceId)
+                }
             },
             onRingingChanged = { ringing ->
                 coroutineScope.launch(Dispatchers.Main) { setRingbackPlaying(ringing) }

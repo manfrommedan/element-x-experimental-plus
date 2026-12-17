@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,18 +105,19 @@ internal fun CallScreenView(
             }
         }
 
+        val currentOnFileChooserActiveChanged by rememberUpdatedState(onFileChooserActiveChanged)
         var pendingFilePathCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
         val fileChooserLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent(),
         ) { uri ->
-            onFileChooserActiveChanged(false)
+            currentOnFileChooserActiveChanged(false)
             pendingFilePathCallback?.onReceiveValue(uri?.let { arrayOf(it) })
             pendingFilePathCallback = null
         }
         DisposableEffect(Unit) {
             onDispose {
                 if (pendingFilePathCallback != null) {
-                    onFileChooserActiveChanged(false)
+                    currentOnFileChooserActiveChanged(false)
                     pendingFilePathCallback?.onReceiveValue(null)
                     pendingFilePathCallback = null
                 }
@@ -136,15 +138,15 @@ internal fun CallScreenView(
                 pendingFilePathCallback?.onReceiveValue(null)
                 pendingFilePathCallback = filePathCallback
                 val mimeType = fileChooserParams?.acceptTypes
-                    ?.firstOrNull { it.isNotBlank() }
+                    ?.firstOrNull { it.contains("/") }
                     ?: "image/*"
-                onFileChooserActiveChanged(true)
+                currentOnFileChooserActiveChanged(true)
                 runCatching {
                     fileChooserLauncher.launch(mimeType)
                     true
                 }.getOrElse { error ->
                     Timber.w(error, "Failed to launch WebView file chooser")
-                    onFileChooserActiveChanged(false)
+                    currentOnFileChooserActiveChanged(false)
                     pendingFilePathCallback?.onReceiveValue(null)
                     pendingFilePathCallback = null
                     false
