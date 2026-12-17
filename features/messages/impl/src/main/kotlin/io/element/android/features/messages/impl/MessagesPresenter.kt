@@ -194,7 +194,12 @@ class MessagesPresenter(
         val voiceMessageComposerState = voiceMessageComposerPresenter.present()
         val circleMessageComposerState = circleMessageComposerPresenter.present()
         val composerMediaModeValue by appPreferencesStore.getLastComposerMediaModeFlow().collectAsState(initial = "voice")
-        val composerMediaMode = if (composerMediaModeValue == "circle") ComposerMediaMode.Circle else ComposerMediaMode.Voice
+        val videoNotesEnabled by featureFlagService.isFeatureEnabledFlow(FeatureFlags.VideoNotes).collectAsState(initial = false)
+        val composerMediaMode = if (videoNotesEnabled && composerMediaModeValue == "circle") {
+            ComposerMediaMode.Circle
+        } else {
+            ComposerMediaMode.Voice
+        }
         val timelineState = timelinePresenter.present()
         val timelineProtectionState = timelineProtectionPresenter.present()
         val identityChangeState = identityChangeStatePresenter.present()

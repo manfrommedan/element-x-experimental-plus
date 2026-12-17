@@ -24,10 +24,13 @@ dependencies {
 
     implementation(projects.libraries.audio.api)
     implementation(projects.libraries.di)
+    implementation(projects.libraries.featureflag.api)
 
     implementation(libs.coroutines.core)
 
     testCommonDependencies(libs)
     testImplementation(projects.libraries.audio.test)
+    testImplementation(projects.libraries.featureflag.test)
+    testImplementation(projects.libraries.core)
     testImplementation(libs.coroutines.core)
 }

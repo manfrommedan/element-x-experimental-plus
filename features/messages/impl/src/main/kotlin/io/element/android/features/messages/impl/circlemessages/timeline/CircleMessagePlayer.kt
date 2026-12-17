@@ -13,6 +13,7 @@ import android.view.TextureView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -23,10 +24,17 @@ import io.element.android.libraries.audio.api.AudioFocusRequester
 import io.element.android.libraries.audio.api.ProximityAudioRouter
 import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.di.annotations.ApplicationContext
+import io.element.android.libraries.di.annotations.SessionCoroutineScope
+import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.io.File
+import java.util.UUID
 
 interface CircleMessagePlayer {
     data class SavedPlayback(
@@ -62,20 +70,35 @@ class DefaultCircleMessagePlayer(
     @ApplicationContext context: Context,
     private val audioFocus: AudioFocus,
     private val proximityAudioRouter: ProximityAudioRouter,
+    private val featureFlagService: FeatureFlagService,
+    @SessionCoroutineScope sessionCoroutineScope: CoroutineScope,
 ) : CircleMessagePlayer {
+    private var proximityEnabled = false
+    private val proximityOwnerId = "$PROXIMITY_OWNER_ID-${UUID.randomUUID()}"
     override val exoPlayer: ExoPlayer = ExoPlayer.Builder(context).build().apply {
         repeatMode = Player.REPEAT_MODE_OFF
         addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) {
-                    proximityAudioRouter.start(PROXIMITY_OWNER_ID, ::setUseEarpiece)
+                    if (proximityEnabled) {
+                        proximityAudioRouter.start(proximityOwnerId, ::setUseEarpiece)
+                    }
                 } else {
-                    proximityAudioRouter.stop(PROXIMITY_OWNER_ID)
+                    proximityAudioRouter.stop(proximityOwnerId)
                 }
                 if (exoPlayer.playbackState == Player.STATE_ENDED) return
                 if (!isPlaying && exoPlayer.playWhenReady) return
                 _state.update { current ->
                     if (current.mediaId == null) current else current.copy(isPlaying = isPlaying)
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                exoPlayer.playWhenReady = false
+                proximityAudioRouter.stop(proximityOwnerId)
+                audioFocus.releaseAudioFocus()
+                _state.update { current ->
+                    if (current.mediaId == null) current else current.copy(isPlaying = false)
                 }
             }
 
@@ -88,7 +111,7 @@ class DefaultCircleMessagePlayer(
                 val mediaId = _state.value.mediaId ?: return
                 val duration = exoPlayer.duration.takeIf { it > 0 }
                 captureFrame()
-                proximityAudioRouter.stop(PROXIMITY_OWNER_ID)
+                proximityAudioRouter.stop(proximityOwnerId)
                 audioFocus.releaseAudioFocus()
                 _state.update {
                     val saved = CircleMessagePlayer.SavedPlayback(
@@ -108,6 +131,19 @@ class DefaultCircleMessagePlayer(
                 }
             }
         })
+    }
+
+    private val proximityFeatureJob = sessionCoroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        featureFlagService.isFeatureEnabledFlow(FeatureFlags.ProximityEarpiecePlayback).collect { enabled ->
+            if (proximityEnabled == enabled) return@collect
+            proximityEnabled = enabled
+            if (enabled && exoPlayer.isPlaying) {
+                proximityAudioRouter.start(proximityOwnerId, ::setUseEarpiece)
+            } else if (!enabled) {
+                proximityAudioRouter.stop(proximityOwnerId)
+                setUseEarpiece(false)
+            }
+        }
     }
 
     private var boundPlayerView: PlayerView? = null
@@ -178,7 +214,7 @@ class DefaultCircleMessagePlayer(
         val mediaId = _state.value.mediaId
         captureFrame()
         exoPlayer.pause()
-        proximityAudioRouter.stop(PROXIMITY_OWNER_ID)
+        proximityAudioRouter.stop(proximityOwnerId)
         audioFocus.releaseAudioFocus()
         val position = exoPlayer.currentPosition
         val duration = exoPlayer.duration.takeIf { duration -> duration > 0 }
@@ -237,8 +273,9 @@ class DefaultCircleMessagePlayer(
     }
 
     override fun close() {
+        proximityFeatureJob.cancel()
         detachBoundView()
-        proximityAudioRouter.stop(PROXIMITY_OWNER_ID)
+        proximityAudioRouter.stop(proximityOwnerId)
         audioFocus.releaseAudioFocus()
         exoPlayer.release()
     }
@@ -279,7 +316,7 @@ class DefaultCircleMessagePlayer(
             .setUsage(if (useEarpiece) C.USAGE_VOICE_COMMUNICATION else C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
             .build()
-        exoPlayer.setAudioAttributes(attributes, /* handleAudioFocus = */ false)
+        exoPlayer.setAudioAttributes(attributes, false)
     }
 
     private companion object {

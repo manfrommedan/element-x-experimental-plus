@@ -193,6 +193,7 @@ class DefaultCircleMessageComposerPresenter(
             }
         }
 
+        val elapsedTime = (recorderState as? CircleRecorderState.Recording)?.elapsedTime ?: Duration.ZERO
         return CircleMessageComposerState(
             isRecording = recorderState is CircleRecorderState.Recording,
             useFrontCamera = useFrontCamera,
@@ -201,6 +202,8 @@ class DefaultCircleMessageComposerPresenter(
             showAudioPermissionRationaleDialog = audioPermissionState.showDialog,
             showSendFailureDialog = showSendFailureDialog,
             keepScreenOn = keepScreenOn,
+            recordingProgress = (elapsedTime / CircleRecorder.MAX_RECORDING_DURATION).toFloat().coerceIn(0f, 1f),
+            remainingSeconds = (CircleRecorder.MAX_RECORDING_DURATION - elapsedTime).inWholeSeconds.coerceAtLeast(0).toInt(),
             eventSink = ::handleEvent,
         )
     }

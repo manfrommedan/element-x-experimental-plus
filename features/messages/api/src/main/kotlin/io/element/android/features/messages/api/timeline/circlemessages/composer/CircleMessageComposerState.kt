@@ -18,5 +18,7 @@ data class CircleMessageComposerState(
     val showAudioPermissionRationaleDialog: Boolean,
     val showSendFailureDialog: Boolean,
     val keepScreenOn: Boolean,
+    val recordingProgress: Float = 0f,
+    val remainingSeconds: Int = 60,
     val eventSink: (CircleMessageComposerEvent) -> Unit,
 )

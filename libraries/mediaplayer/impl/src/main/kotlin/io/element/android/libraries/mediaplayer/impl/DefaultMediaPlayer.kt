@@ -18,8 +18,11 @@ import io.element.android.libraries.audio.api.AudioFocusRequester
 import io.element.android.libraries.audio.api.ProximityAudioRouter
 import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
+import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.mediaplayer.api.MediaPlayer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -30,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -43,7 +47,25 @@ class DefaultMediaPlayer(
     sessionCoroutineScope: CoroutineScope,
     private val audioFocus: AudioFocus,
     private val proximityAudioRouter: ProximityAudioRouter,
+    private val featureFlagService: FeatureFlagService,
 ) : MediaPlayer {
+    private var proximityEnabled = false
+    private val proximityOwnerId = "$PROXIMITY_OWNER_ID-${UUID.randomUUID()}"
+    private val proximityFeatureJob = sessionCoroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        featureFlagService.isFeatureEnabledFlow(FeatureFlags.ProximityEarpiecePlayback).collect { enabled ->
+            if (proximityEnabled == enabled) return@collect
+            proximityEnabled = enabled
+            if (enabled && player.isPlaying()) {
+                proximityAudioRouter.start(proximityOwnerId) { useEarpiece ->
+                    player.setUseEarpiece(useEarpiece)
+                }
+            } else if (!enabled) {
+                proximityAudioRouter.stop(proximityOwnerId)
+                player.setUseEarpiece(false)
+            }
+        }
+    }
+
     private val listener = object : SimplePlayer.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update {
@@ -54,12 +76,14 @@ class DefaultMediaPlayer(
                 )
             }
             if (isPlaying) {
-                proximityAudioRouter.start(PROXIMITY_OWNER_ID) { useEarpiece ->
-                    player.setUseEarpiece(useEarpiece)
+                if (proximityEnabled) {
+                    proximityAudioRouter.start(proximityOwnerId) { useEarpiece ->
+                        player.setUseEarpiece(useEarpiece)
+                    }
                 }
                 job = sessionCoroutineScope.launch { updateCurrentPosition() }
             } else {
-                proximityAudioRouter.stop(PROXIMITY_OWNER_ID)
+                proximityAudioRouter.stop(proximityOwnerId)
                 audioFocus.releaseAudioFocus()
                 job?.cancel()
             }
@@ -170,7 +194,8 @@ class DefaultMediaPlayer(
     }
 
     override fun close() {
-        proximityAudioRouter.stop(PROXIMITY_OWNER_ID)
+        proximityFeatureJob.cancel()
+        proximityAudioRouter.stop(proximityOwnerId)
         player.release()
     }
 

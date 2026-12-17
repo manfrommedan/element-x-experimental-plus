@@ -17,6 +17,9 @@ import io.element.android.libraries.audio.api.AudioFocusRequester
 import io.element.android.libraries.audio.api.ProximityAudioRouter
 import io.element.android.libraries.audio.test.FakeAudioFocus
 import io.element.android.libraries.audio.test.FakeProximityAudioRouter
+import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.mediaplayer.api.MediaPlayer
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.value
@@ -442,27 +445,49 @@ class DefaultMediaPlayerTest {
         )
 
         player.simulateIsPlayingChanged(true)
-        assertThat(startedOwners).containsExactly("voice-media-player")
+        assertThat(startedOwners).hasSize(1)
+        assertThat(startedOwners.single()).startsWith("voice-media-player-")
 
         proximityRouter.simulateEarpieceChange(true)
         proximityRouter.simulateEarpieceChange(false)
         assertThat(earpieceChanges).containsExactly(true, false).inOrder()
 
         player.simulateIsPlayingChanged(false)
-        assertThat(stoppedOwners).containsExactly("voice-media-player")
+        assertThat(stoppedOwners).containsExactly(startedOwners.single())
 
         sut.close()
         assertThat(stoppedOwners).hasSize(2)
+    }
+
+    @Test
+    fun `proximity routing stays off when its labs feature is disabled`() = runTest {
+        val startedOwners = mutableListOf<String>()
+        val proximityRouter = FakeProximityAudioRouter(
+            startLambda = { ownerId, _ -> startedOwners += ownerId },
+        )
+        val player = FakeSimplePlayer()
+        createDefaultMediaPlayer(
+            simplePlayer = player,
+            proximityAudioRouter = proximityRouter,
+            featureFlagService = FakeFeatureFlagService(),
+        )
+
+        player.simulateIsPlayingChanged(true)
+        assertThat(startedOwners).isEmpty()
     }
 
     private fun TestScope.createDefaultMediaPlayer(
         simplePlayer: SimplePlayer = FakeSimplePlayer(),
         audioFocus: AudioFocus = FakeAudioFocus(),
         proximityAudioRouter: ProximityAudioRouter = FakeProximityAudioRouter(),
+        featureFlagService: FeatureFlagService = FakeFeatureFlagService(
+            initialState = mapOf(FeatureFlags.ProximityEarpiecePlayback.key to true),
+        ),
     ): DefaultMediaPlayer = DefaultMediaPlayer(
         player = simplePlayer,
         sessionCoroutineScope = backgroundScope,
         audioFocus = audioFocus,
         proximityAudioRouter = proximityAudioRouter,
+        featureFlagService = featureFlagService,
     )
 }

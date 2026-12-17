@@ -58,7 +58,8 @@ jobs:
           KS_B64: ${{ secrets.ELEMENT_PLUS_KEYSTORE_BASE64 }}
         run: |
           if [ -z "${KS_B64:-}" ]; then
-            echo "::warning::ELEMENT_PLUS_KEYSTORE_BASE64 not set; falling back to debug keystore"
+            echo "::error::ELEMENT_PLUS_KEYSTORE_BASE64 must be set for release builds"
+            exit 1
           else
             mkdir -p "$RUNNER_TEMP/keystore"
             printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/keystore/mxtr-release.keystore"
@@ -85,7 +86,7 @@ jobs:
           ELEMENT_ANDROID_MAPTILER_DARK_MAP_ID: ${{ secrets.ELEMENT_ANDROID_MAPTILER_DARK_MAP_ID }}
           ELEMENT_PLUS_KEYSTORE_PASSWORD: ${{ secrets.ELEMENT_PLUS_KEYSTORE_PASSWORD }}
           ELEMENT_PLUS_KEY_ALIAS: ${{ secrets.ELEMENT_PLUS_KEY_ALIAS }}
-        run: ./gradlew :app:assembleFdroidPlusRelease --stacktrace --no-configuration-cache
+        run: ./gradlew :app:assembleFdroidPlusRelease --stacktrace
 
       - name: Collect build metadata
         id: meta

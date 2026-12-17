@@ -19,6 +19,6 @@ dependencies {
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.matrix.api)
-    implementation(libs.androidx.camera.view)
+    api(libs.androidx.camera.view)
     api(projects.libraries.textcomposer.impl)
 }

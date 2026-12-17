@@ -87,7 +87,11 @@ class TimelineItemContentMessageFactory(
         senderProfile: ProfileDetails,
         eventId: EventId?,
     ): TimelineItemEventContent {
-        return when (val messageType = content.type) {
+        val type = (content.type as? CircleMessageType)
+            ?.takeUnless { featureFlagService.isFeatureEnabled(FeatureFlags.VideoNotes) }
+            ?.let { VideoMessageType(it.filename, it.caption, it.formattedCaption, it.source, it.info) }
+            ?: content.type
+        return when (val messageType = type) {
             is EmoteMessageType -> {
                 val senderDisambiguatedDisplayName = senderProfile.getDisambiguatedDisplayName(senderId)
                 val emoteBody = "* $senderDisambiguatedDisplayName ${messageType.body.trimEnd()}"

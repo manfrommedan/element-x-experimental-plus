@@ -17,7 +17,7 @@ class FakeSimplePlayer(
     private val getCurrentMediaItemLambda: () -> MediaItem? = { lambdaError() },
     private val prepareLambda: () -> Unit = { lambdaError() },
     private val playLambda: () -> Unit = { lambdaError() },
-    private val isPlayingLambda: () -> Boolean = { lambdaError() },
+    private val isPlayingLambda: () -> Boolean = { false },
     private val pauseLambda: () -> Unit = { lambdaError() },
     private val seekToLambda: (Long) -> Unit = { lambdaError() },
     private val setPlaybackSpeedLambda: (Float) -> Unit = { lambdaError() },

@@ -285,6 +285,8 @@ fun TimelineItemEventContentView(
                     TimelineItemCircleView(
                         state = presenter.present(),
                         content = content,
+                        hideMediaContent = hideMediaContent,
+                        onShowContentClick = onShowContentClick,
                     )
                 }
                 is TimelineItemRtcNotificationContent -> error("This shouldn't be rendered as the content of a bubble")

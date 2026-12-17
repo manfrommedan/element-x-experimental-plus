@@ -18,8 +18,10 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -209,6 +211,20 @@ fun CircleMessageRecordingOverlay(
                     },
             )
         }
+        CircularProgressIndicator(
+            progress = { state.recordingProgress },
+            modifier = Modifier.size(256.dp),
+            color = ElementTheme.colors.iconAccentTertiary,
+            strokeWidth = 4.dp,
+        )
+        Text(
+            text = "0:${state.remainingSeconds.toString().padStart(2, '0')}",
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 48.dp),
+            color = ElementTheme.colors.textPrimary,
+            style = ElementTheme.typography.fontHeadingMdBold,
+        )
     }
 }
 

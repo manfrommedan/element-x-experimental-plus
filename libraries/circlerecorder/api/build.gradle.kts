@@ -15,6 +15,6 @@ android {
 dependencies {
     implementation(libs.androidx.annotationjvm)
     implementation(libs.coroutines.core)
-    implementation(libs.androidx.camera.view)
-    implementation(libs.androidx.lifecycle.runtime)
+    api(libs.androidx.camera.view)
+    api(libs.androidx.lifecycle.runtime)
 }

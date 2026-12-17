@@ -144,6 +144,22 @@ enum class FeatureFlags(
         isFinished = false,
         isInLabs = true,
     ),
+    VideoNotes(
+        key = "feature.video_notes",
+        title = "Video notes",
+        description = "Record and render MSC4546 video notes as circles. Disable to use voice recording and regular video messages.",
+        defaultValue = { false },
+        isFinished = false,
+        isInLabs = true,
+    ),
+    ProximityEarpiecePlayback(
+        key = "feature.proximity_earpiece_playback",
+        title = "Earpiece playback by proximity",
+        description = "Switch voice and video note playback to the earpiece while the phone is held to your ear.",
+        defaultValue = { false },
+        isFinished = false,
+        isInLabs = true,
+    ),
     SendMediaAsSeparateMessages(
         key = "feature.send_media_as_separate_messages",
         title = "Send each picture as its own message",

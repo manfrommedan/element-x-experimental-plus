@@ -478,7 +478,9 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
 
     @Test
     fun `test create CircleMessageType`() = runTest {
-        val sut = createTimelineItemContentMessageFactory()
+        val sut = createTimelineItemContentMessageFactory(
+            featureFlagService = FakeFeatureFlagService(mapOf(FeatureFlags.VideoNotes.key to true)),
+        )
         val result = sut.create(
             content = createMessageContent(type = CircleMessageType("filename", null, null, MediaSource("url"), null)),
             senderId = A_USER_ID,
@@ -501,6 +503,18 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
             formattedFileSize = "0 Bytes",
         )
         assertThat(result).isEqualTo(expected)
+    }
+
+    @Test
+    fun `test CircleMessageType falls back to video when video notes are disabled`() = runTest {
+        val sut = createTimelineItemContentMessageFactory()
+        val result = sut.create(
+            content = createMessageContent(type = CircleMessageType("filename", null, null, MediaSource("url"), null)),
+            senderId = A_USER_ID,
+            senderProfile = aProfileDetails(),
+            eventId = AN_EVENT_ID,
+        )
+        assertThat(result).isInstanceOf(TimelineItemVideoContent::class.java)
     }
 
     @Test

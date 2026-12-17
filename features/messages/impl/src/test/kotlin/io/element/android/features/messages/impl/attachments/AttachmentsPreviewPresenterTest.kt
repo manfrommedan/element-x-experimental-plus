@@ -35,9 +35,9 @@ import io.element.android.libraries.core.mimetype.MimeTypes
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.core.EventId
-import io.element.android.libraries.matrix.api.media.GalleryItemInfo
 import io.element.android.libraries.matrix.api.media.AudioInfo
 import io.element.android.libraries.matrix.api.media.FileInfo
+import io.element.android.libraries.matrix.api.media.GalleryItemInfo
 import io.element.android.libraries.matrix.api.media.ImageInfo
 import io.element.android.libraries.matrix.api.media.MediaUploadHandler
 import io.element.android.libraries.matrix.api.media.VideoInfo
@@ -583,7 +583,6 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
                 value(A_CAPTION),
                 any(),
                 any(),
-                any(),
             )
             onDoneListener.assertions().isCalledOnce()
         }
@@ -625,6 +624,7 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
                 value(A_CAPTION),
                 any(),
                 any(),
+                value(false),
             )
             onDoneListener.assertions().isCalledOnce()
         }

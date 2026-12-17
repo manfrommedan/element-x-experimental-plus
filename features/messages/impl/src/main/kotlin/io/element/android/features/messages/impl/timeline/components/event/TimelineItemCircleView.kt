@@ -49,6 +49,7 @@ import io.element.android.features.messages.impl.timeline.components.MessageEven
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemCircleContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemCircleContentPreviewParam
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemCircleContent
+import io.element.android.features.messages.impl.timeline.protection.ProtectedView
 import io.element.android.libraries.designsystem.components.blurhash.blurHashBackground
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
@@ -74,16 +75,24 @@ internal fun circleIdleMediaSize(playMediaSizeDp: Float): Float = playMediaSizeD
 fun TimelineItemCircleView(
     state: CircleMessageState,
     content: TimelineItemCircleContent,
+    hideMediaContent: Boolean = false,
+    onShowContentClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier) {
         val playSize = circlePlayMediaSize(if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY).dp
         val idleSize = circleIdleMediaSize(playSize.value).dp
-        TimelineItemCircleViewContent(
-            state = state,
-            content = content,
-            mediaSize = if (state.isExpanded) playSize else idleSize,
-        )
+        ProtectedView(
+            hideContent = hideMediaContent,
+            onShowClick = onShowContentClick,
+        ) {
+            TimelineItemCircleViewContent(
+                state = state,
+                content = content,
+                mediaSize = if (state.isExpanded) playSize else idleSize,
+                interactionEnabled = !hideMediaContent,
+            )
+        }
     }
 }
 
@@ -92,6 +101,7 @@ private fun TimelineItemCircleViewContent(
     state: CircleMessageState,
     content: TimelineItemCircleContent,
     mediaSize: Dp,
+    interactionEnabled: Boolean,
 ) {
     val animatedMediaSize by animateDpAsState(
         targetValue = mediaSize,
@@ -105,6 +115,7 @@ private fun TimelineItemCircleViewContent(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                enabled = interactionEnabled,
                 onClickLabel = a11y,
             ) {
                 state.eventSink(CircleMessageEvent.PlayPause)

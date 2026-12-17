@@ -42,7 +42,6 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
-import io.element.android.appconfig.VoiceMessageConfig
 import io.element.android.libraries.androidutils.bitmap.blur
 import io.element.android.libraries.androidutils.bitmap.writeBitmap
 import io.element.android.libraries.circlerecorder.api.CircleRecorder
@@ -119,11 +118,13 @@ class DefaultCircleRecorder(
     private var startedAt: TimeMark? = null
     private var elapsedJob: Job? = null
     private var isBoundToLifecycle: Boolean = false
+    private var bindingGeneration: Long = 0L
 
     override fun bindPreview(
         previewView: PreviewView,
         lifecycleOwner: LifecycleOwner,
     ) {
+        bindingGeneration++
         this.previewView = previewView
         this.lifecycleOwner = lifecycleOwner
         previewUseCase.surfaceProvider = previewView.surfaceProvider
@@ -194,7 +195,7 @@ class DefaultCircleRecorder(
             val startedAt = startedAt ?: return@launch
             while (_state.value is CircleRecorderState.Recording) {
                 val elapsed = startedAt.elapsedNow()
-                if (elapsed > VoiceMessageConfig.maxVoiceMessageDuration) {
+                if (elapsed >= CircleRecorder.MAX_RECORDING_DURATION) {
                     Timber.w("Circle message time limit reached")
                     stopRecord(cancelled = false)
                     break
@@ -206,6 +207,7 @@ class DefaultCircleRecorder(
     }
 
     override suspend fun stopRecord(cancelled: Boolean) {
+        bindingGeneration++
         elapsedJob?.cancel()
         elapsedJob = null
         withContext(NonCancellable) {
@@ -246,6 +248,7 @@ class DefaultCircleRecorder(
     }
 
     override suspend fun deleteRecording() {
+        bindingGeneration++
         recordingMutex.withLock {
             deleteSegmentFiles()
             outputFile?.delete()
@@ -333,8 +336,8 @@ class DefaultCircleRecorder(
         } else {
             Timber.e("Failed to concatenate circle camera segments")
             retryOutput.delete()
-            videosOnly.dropLast(1).forEach { it.file.delete() }
-            videosOnly.last().file
+            videosOnly.forEach { it.file.delete() }
+            null
         }
     }
 
@@ -384,15 +387,20 @@ class DefaultCircleRecorder(
     }
 
     private suspend fun bindCamera(forceRebind: Boolean) {
+        val generation = bindingGeneration
         val lifecycleOwner = lifecycleOwner ?: return
         val previewView = previewView ?: return
         val provider = cameraProvider
         if (provider == null) {
+            val generation = bindingGeneration
             ProcessCameraProvider.getInstance(context).also { future ->
                 future.addListener(
                     {
+                        if (generation != bindingGeneration) return@addListener
                         cameraProvider = future.get()
-                        recorderScope.launch { bindCamera(forceRebind = true) }
+                        recorderScope.launch {
+                            if (generation == bindingGeneration) bindCamera(forceRebind = true)
+                        }
                     },
                     ContextCompat.getMainExecutor(context),
                 )
@@ -412,6 +420,7 @@ class DefaultCircleRecorder(
             }
             return
         }
+        if (generation != bindingGeneration) return
         try {
             provider.unbindAll()
             isBoundToLifecycle = false
@@ -431,7 +440,9 @@ class DefaultCircleRecorder(
             isBoundToLifecycle = true
             if (shouldStartRecording()) {
                 awaitPreviewStreaming()
-                startActiveRecording()
+                if (generation == bindingGeneration && shouldStartRecording()) {
+                    startActiveRecording()
+                }
             }
         } catch (e: Exception) {
             Timber.e(e, "Failed to bind circle camera")

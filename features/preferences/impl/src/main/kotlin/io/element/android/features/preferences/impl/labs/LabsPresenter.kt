@@ -97,6 +97,8 @@ class LabsPresenter(
             FeatureFlags.AnswerCallOnLockScreen.key,
         )
         val ourImprovementsKeys = setOf(
+            FeatureFlags.VideoNotes.key,
+            FeatureFlags.ProximityEarpiecePlayback.key,
             FeatureFlags.SendMediaAsSeparateMessages.key,
             FeatureFlags.ShareMxidShortcut.key,
             FeatureFlags.MessageMultiSelect.key,
@@ -176,6 +178,8 @@ class LabsPresenter(
                     else -> enabledFeature.feature.description
                 }
                 val icon = when (enabledFeature.feature) {
+                    FeatureFlags.VideoNotes -> CompoundIcons.VideoCall()
+                    FeatureFlags.ProximityEarpiecePlayback -> CompoundIcons.VoiceCall()
                     FeatureFlags.Threads -> CompoundIcons.Threads()
                     FeatureFlags.PhoneVoiceLayout -> CompoundIcons.VoiceCall()
                     FeatureFlags.ShareMxidShortcut -> CompoundIcons.Copy()

@@ -53,6 +53,7 @@ class DefaultProximityAudioRouter(
     private var isOnEarpiece: Boolean = false
     private var previousAudioMode: Int? = null
     private var previousSpeakerphoneOn: Boolean? = null
+    private var earpieceDevice: AudioDeviceInfo? = null
 
     private val proximityWakeLock: PowerManager.WakeLock? by lazy {
         powerManager
@@ -163,8 +164,8 @@ class DefaultProximityAudioRouter(
     @Suppress("DEPRECATION")
     private fun enterEarpieceModeLocked(): Boolean {
         val manager = audioManager ?: return false
-        if (manager.mode == AudioManager.MODE_IN_CALL) {
-            Timber.d("Skipping earpiece switch while cellular call is active")
+        if (manager.mode == AudioManager.MODE_IN_CALL || manager.mode == AudioManager.MODE_IN_COMMUNICATION) {
+            Timber.d("Skipping earpiece switch while another call owns communication audio")
             return false
         }
 
@@ -185,6 +186,7 @@ class DefaultProximityAudioRouter(
                 previousAudioMode = null
                 return false
             }
+            earpieceDevice = earpiece
         } else {
             previousAudioMode = manager.mode
             previousSpeakerphoneOn = manager.isSpeakerphoneOn
@@ -202,14 +204,20 @@ class DefaultProximityAudioRouter(
         val manager = audioManager
         if (manager != null && isOnEarpiece) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                runCatching { manager.clearCommunicationDevice() }
-                    .onFailure { Timber.w(it, "Failed to clear communication device") }
+                if (manager.communicationDevice == earpieceDevice) {
+                    runCatching { manager.clearCommunicationDevice() }
+                        .onFailure { Timber.w(it, "Failed to clear communication device") }
+                    if (manager.mode == AudioManager.MODE_IN_COMMUNICATION) {
+                        manager.mode = previousAudioMode ?: AudioManager.MODE_NORMAL
+                    }
+                }
+                earpieceDevice = null
             } else {
                 previousSpeakerphoneOn?.let { manager.isSpeakerphoneOn = it }
                 previousSpeakerphoneOn = null
-            }
-            if (manager.mode == AudioManager.MODE_IN_COMMUNICATION) {
-                manager.mode = previousAudioMode ?: AudioManager.MODE_NORMAL
+                if (manager.mode == AudioManager.MODE_IN_COMMUNICATION) {
+                    manager.mode = previousAudioMode ?: AudioManager.MODE_NORMAL
+                }
             }
             previousAudioMode = null
         }

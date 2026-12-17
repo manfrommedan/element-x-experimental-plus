@@ -12,11 +12,16 @@ import androidx.annotation.RequiresPermission
 import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Records a circle video (camera + microphone) to an mp4 file.
  */
 interface CircleRecorder {
+    companion object {
+        val MAX_RECORDING_DURATION = 60.seconds
+    }
+
     /**
      * Bind the camera preview to [previewView]. Must be called before or while recording.
      */
