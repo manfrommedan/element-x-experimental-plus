@@ -45,6 +45,7 @@ class DefaultShareEntryPointTest {
         }
         val callback = object : ShareEntryPoint.Callback {
             override fun onDone(sessionId: SessionId, roomIds: List<RoomId>) = lambdaError()
+            override fun onPreviewSharedMedia(sessionId: SessionId, roomId: RoomId, shareIntentData: ShareIntentData.Uris) = lambdaError()
             override fun onCancel() = lambdaError()
             override fun onSessionVerificationRequired(sessionId: SessionId) = lambdaError()
         }

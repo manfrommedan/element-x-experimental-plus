@@ -48,6 +48,7 @@ class AttachmentsPreviewNode(
         val attachments: ImmutableList<Attachment>,
         val timelineMode: Timeline.Mode,
         val inReplyToEventId: EventId?,
+        val initialCaption: String? = null,
     ) : NodeInputs
 
     private val inputs: Inputs = inputs()
@@ -61,6 +62,7 @@ class AttachmentsPreviewNode(
         timelineMode = inputs.timelineMode,
         onDoneListener = onDoneListener,
         inReplyToEventId = inputs.inReplyToEventId,
+        initialCaption = inputs.initialCaption,
     )
 
     @Composable

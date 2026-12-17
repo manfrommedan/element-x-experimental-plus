@@ -98,7 +98,16 @@ class ShareNode(
             val state = presenter.present()
             ShareView(
                 state = state,
-                onShareSuccess = { result -> callback.onDone(result.sessionId, result.roomIds) },
+                onShareSuccess = { result ->
+                    when (result) {
+                        is ShareResult.Sent -> callback.onDone(result.sessionId, result.roomIds)
+                        is ShareResult.Preview -> callback.onPreviewSharedMedia(
+                            sessionId = result.sessionId,
+                            roomId = result.roomId,
+                            shareIntentData = result.shareIntentData,
+                        )
+                    }
+                },
             )
         }
     }

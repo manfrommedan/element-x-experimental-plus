@@ -8,6 +8,7 @@
 
 package io.element.android.features.messages.api
 
+import android.net.Uri
 import android.os.Parcelable
 import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
@@ -53,6 +54,12 @@ interface MessagesEntryPoint : FeatureEntryPoint {
         callback: Callback,
     ): Node
 
+    @Parcelize
+    data class SharedMedia(
+        val uri: Uri,
+        val mimeType: String,
+    ) : Parcelable
+
     /**
      * Lets callers outside this feature drive an already created messages node, for navigation that has to happen after it is attached.
      */
@@ -64,5 +71,11 @@ interface MessagesEntryPoint : FeatureEntryPoint {
          * @param focusedEventId the event to scroll to within the thread, or `null` to open at the latest message.
          */
         suspend fun attachThread(threadId: ThreadId, focusedEventId: EventId?)
+
+        /**
+         * Opens the attachment preview screen on top of the messages screen for media shared from another app,
+         * allowing the user to review, pick quality, and add/edit a caption before sending.
+         */
+        suspend fun attachSharedMedia(media: List<SharedMedia>, initialCaption: String?)
     }
 }

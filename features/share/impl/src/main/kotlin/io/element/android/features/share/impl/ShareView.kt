@@ -9,16 +9,36 @@
 package io.element.android.features.share.impl
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import io.element.android.libraries.designsystem.components.async.AsyncActionView
+import io.element.android.libraries.designsystem.components.dialogs.TextFieldDialog
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.ui.strings.CommonStrings
 
 @Composable
 fun ShareView(
     state: ShareState,
     onShareSuccess: (ShareResult) -> Unit,
 ) {
+    state.pendingMultiRoomCaption?.let { pending ->
+        TextFieldDialog(
+            title = stringResource(CommonStrings.action_add_caption),
+            value = pending.initialCaption,
+            placeholder = stringResource(CommonStrings.action_add_caption),
+            submitText = stringResource(CommonStrings.action_send),
+            minLines = 1,
+            maxLines = 4,
+            onSubmit = { caption ->
+                state.eventSink(ShareEvent.ConfirmMultiRoomShare(caption))
+            },
+            onDismissRequest = {
+                state.eventSink(ShareEvent.DismissMultiRoomCaption)
+            },
+        )
+    }
+
     AsyncActionView(
         async = state.shareAction,
         onSuccess = {

@@ -90,7 +90,8 @@ class DefaultMessagesEntryPointTest {
                 knockRequestsListEntryPoint = FakeKnockRequestsListEntryPoint(),
                 dateFormatter = FakeDateFormatter(),
                 coroutineDispatchers = testCoroutineDispatchers(),
-                hasVulkanSupport = DeviceHasVulkanSupport(mockk(relaxed = true))
+                hasVulkanSupport = DeviceHasVulkanSupport(mockk(relaxed = true)),
+                localMediaFactory = io.element.android.libraries.mediaviewer.test.FakeLocalMediaFactory(localMediaUri = mockk()),
             )
         }
         val callback = object : MessagesEntryPoint.Callback {

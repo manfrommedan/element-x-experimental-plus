@@ -107,22 +107,11 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
-
-        <!--
-        Hosts incoming SEND / SEND_MULTIPLE with empty taskAffinity so the activity is placed
-        in the caller's task (Telegram, gallery, etc). Back then returns the user to the
-        calling app instead of trapping them inside Element's main task. excludeFromRecents
-        keeps the share-instance out of the recents list.
-        -->
-        <activity
-            android:name=".IncomingShareActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.ElementX.Splash"
-            android:windowSoftInputMode="adjustResize">
+            <!--
+              Incoming SEND / SEND_MULTIPLE handled directly in MainActivity (singleTask) so
+              sharing opens Element's task, previews attachments with caption/quality controls,
+              and keeps the user in the chat after sending (Telegram-style).
+            -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <data android:mimeType="*/*" />

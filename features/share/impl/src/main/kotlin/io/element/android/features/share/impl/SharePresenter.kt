@@ -11,6 +11,7 @@ package io.element.android.features.share.impl
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
@@ -39,20 +40,47 @@ class SharePresenter(
     }
 
     private val shareActionState: MutableState<AsyncAction<ShareResult>> = mutableStateOf(AsyncAction.Uninitialized)
+    private val pendingMultiRoomCaptionState: MutableState<PendingMultiRoomCaption?> = mutableStateOf(null)
 
     /**
      * Share the data to the rooms with [roomIds], which belong to the session [sessionId]. It can be another session than the current one.
      */
     fun onRoomSelected(sessionId: SessionId, roomIds: List<RoomId>) {
         if (!shareActionState.value.isUninitialized()) return
+        if (shareIntentData is ShareIntentData.Uris && shareIntentData.uris.isNotEmpty()) {
+            val singleRoomId = roomIds.singleOrNull()
+            if (singleRoomId != null) {
+                // Single-room media share: open the room's attachment preview so the user can
+                // inspect/edit media, pick optimization quality, and add a caption before sending.
+                shareActionState.value = AsyncAction.Success(
+                    ShareResult.Preview(
+                        sessionId = sessionId,
+                        roomId = singleRoomId,
+                        shareIntentData = shareIntentData,
+                    )
+                )
+            } else {
+                // Multi-room media share: let the user add/edit a caption before sending.
+                pendingMultiRoomCaptionState.value = PendingMultiRoomCaption(
+                    sessionId = sessionId,
+                    roomIds = roomIds,
+                    initialCaption = shareIntentData.text.orEmpty(),
+                )
+            }
+            return
+        }
+        sendNow(sessionId = sessionId, roomIds = roomIds, data = shareIntentData)
+    }
+
+    private fun sendNow(sessionId: SessionId, roomIds: List<RoomId>, data: ShareIntentData) {
         // Close the sheet immediately; sending continues on the app scope after this presenter is gone.
         appCoroutineScope.launch {
             runCatching {
                 val client = matrixClientProvider.getOrRestore(sessionId).getOrThrow()
-                shareDataSender.send(client, shareIntentData, roomIds).getOrThrow()
+                shareDataSender.send(client, data, roomIds).getOrThrow()
             }.onFailure { Timber.e(it, "Failed to share content in the background") }
         }
-        shareActionState.value = AsyncAction.Success(ShareResult(sessionId = sessionId, roomIds = roomIds))
+        shareActionState.value = AsyncAction.Success(ShareResult.Sent(sessionId = sessionId, roomIds = roomIds))
     }
 
     @Composable
@@ -60,11 +88,26 @@ class SharePresenter(
         fun handleEvent(event: ShareEvent) {
             when (event) {
                 ShareEvent.ClearError -> shareActionState.value = AsyncAction.Uninitialized
+                ShareEvent.DismissMultiRoomCaption -> pendingMultiRoomCaptionState.value = null
+                is ShareEvent.ConfirmMultiRoomShare -> {
+                    val pending = pendingMultiRoomCaptionState.value ?: return
+                    val data = when (shareIntentData) {
+                        is ShareIntentData.Uris -> shareIntentData.copy(
+                            text = event.caption.takeIf { it.isNotEmpty() },
+                        )
+                        is ShareIntentData.PlainText -> shareIntentData
+                    }
+                    Snapshot.withMutableSnapshot {
+                        pendingMultiRoomCaptionState.value = null
+                        sendNow(sessionId = pending.sessionId, roomIds = pending.roomIds, data = data)
+                    }
+                }
             }
         }
 
         return ShareState(
             shareAction = shareActionState.value,
+            pendingMultiRoomCaption = pendingMultiRoomCaptionState.value,
             eventSink = ::handleEvent,
         )
     }

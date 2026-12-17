@@ -40,7 +40,7 @@ private fun aShareState(
 private fun aShareResult(
     sessionId: SessionId = SessionId("@alice:server.org"),
     roomIds: List<RoomId> = listOf(RoomId("!room2:domain")),
-) = ShareResult(
+): ShareResult = ShareResult.Sent(
     sessionId = sessionId,
     roomIds = roomIds,
 )

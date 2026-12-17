@@ -41,6 +41,12 @@ interface ShareEntryPoint : FeatureEntryPoint {
         fun onDone(sessionId: SessionId, roomIds: List<RoomId>)
 
         /**
+         * Called when shared media should be previewed in the target room before sending,
+         * allowing the user to pick quality, edit, and add a caption.
+         */
+        fun onPreviewSharedMedia(sessionId: SessionId, roomId: RoomId, shareIntentData: ShareIntentData.Uris)
+
+        /**
          * Called when the user cancels the share.
          */
         fun onCancel()

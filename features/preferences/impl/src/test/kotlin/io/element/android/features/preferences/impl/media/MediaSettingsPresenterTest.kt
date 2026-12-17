@@ -28,16 +28,25 @@ class MediaSettingsPresenterTest {
     fun `present - initial state`() = runTest {
         createMediaSettingsPresenter().test {
             assertThat(awaitItem().mediaOptimizationState).isNull()
-            // After the initial state, we expect the media optimization state to be set
+            // After the initial state, we expect the split media optimization state (SelectableMediaQuality defaults to true)
             with(awaitItem()) {
-                assertThat(mediaOptimizationState).isEqualTo(MediaOptimizationState.AllMedia(isEnabled = true))
+                assertThat(mediaOptimizationState).isEqualTo(
+                    MediaOptimizationState.Split(
+                        compressImages = true,
+                        videoPreset = VideoCompressionPreset.STANDARD,
+                    )
+                )
             }
         }
     }
 
     @Test
     fun `present - compress media off on`() = runTest {
-        createMediaSettingsPresenter().test {
+        createMediaSettingsPresenter(
+            featureFlagService = FakeFeatureFlagService().apply {
+                setFeatureEnabled(FeatureFlags.SelectableMediaQuality, false)
+            }
+        ).test {
             // Skip until the initial data is loaded
             skipItems(1)
 

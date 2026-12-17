@@ -10,4 +10,6 @@ package io.element.android.features.share.impl
 
 sealed interface ShareEvent {
     data object ClearError : ShareEvent
+    data class ConfirmMultiRoomShare(val caption: String) : ShareEvent
+    data object DismissMultiRoomCaption : ShareEvent
 }

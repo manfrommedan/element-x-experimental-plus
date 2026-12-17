@@ -25,6 +25,7 @@ import com.bumble.appyx.navmodel.backstack.operation.newRoot
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
+import io.element.android.features.messages.api.MessagesEntryPoint
 import io.element.android.appnav.room.RoomNavigationTarget
 import io.element.android.libraries.architecture.BackstackView
 import io.element.android.libraries.architecture.BaseFlowNode
@@ -136,6 +137,11 @@ class JoinedRoomFlowNode(
     suspend fun attachThread(threadId: ThreadId, focusedEventId: EventId?) {
         waitForChildAttached<JoinedRoomLoadedFlowNode>()
             .attachThread(threadId, focusedEventId)
+    }
+
+    suspend fun attachSharedMedia(media: List<MessagesEntryPoint.SharedMedia>, initialCaption: String?) {
+        waitForChildAttached<JoinedRoomLoadedFlowNode>()
+            .attachSharedMedia(media, initialCaption)
     }
 
     @Composable

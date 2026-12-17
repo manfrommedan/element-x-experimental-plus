@@ -113,16 +113,19 @@ import io.element.android.libraries.matrix.api.timeline.item.TimelineItemDebugIn
 import io.element.android.libraries.matrix.ui.messages.LocalRoomMemberProfilesCache
 import io.element.android.libraries.matrix.ui.messages.RoomMemberProfilesCache
 import io.element.android.libraries.matrix.ui.messages.RoomNamesCache
+import io.element.android.libraries.mediapickers.api.DEFAULT_MAX_PICK_ITEMS
 import io.element.android.libraries.mediaviewer.api.GalleryInfo
 import io.element.android.libraries.mediaviewer.api.GalleryItemData
 import io.element.android.libraries.mediaviewer.api.MediaInfo
 import io.element.android.libraries.mediaviewer.api.MediaViewerEntryPoint
+import io.element.android.libraries.mediaviewer.api.local.LocalMediaFactory
 import io.element.android.libraries.textcomposer.mentions.LocalMentionSpanUpdater
 import io.element.android.libraries.textcomposer.mentions.MentionSpanTheme
 import io.element.android.libraries.textcomposer.mentions.MentionSpanUpdater
 import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analyticsproviders.api.trackers.captureInteraction
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -156,6 +159,7 @@ class MessagesFlowNode(
     private val dateFormatter: DateFormatter,
     private val coroutineDispatchers: CoroutineDispatchers,
     private val hasVulkanSupport: DeviceHasVulkanSupport,
+    private val localMediaFactory: LocalMediaFactory,
 ) : BaseFlowNode<MessagesFlowNode.NavTarget>(
     backstack = BackStack(
         initialElement = plugins.filterIsInstance<MessagesEntryPoint.Params>().first().initialTarget.toNavTarget(),
@@ -191,7 +195,12 @@ class MessagesFlowNode(
         ) : NavTarget
 
         @Parcelize
-        data class AttachmentPreview(val timelineMode: Timeline.Mode, val attachments: ImmutableList<Attachment>, val inReplyToEventId: EventId?) : NavTarget
+        data class AttachmentPreview(
+            val timelineMode: Timeline.Mode,
+            val attachments: ImmutableList<Attachment>,
+            val inReplyToEventId: EventId?,
+            val initialCaption: String? = null,
+        ) : NavTarget
 
         @Parcelize
         data class LocationViewer(val mode: ShowLocationMode) : NavTarget
@@ -460,6 +469,7 @@ class MessagesFlowNode(
                     attachments = navTarget.attachments,
                     timelineMode = navTarget.timelineMode,
                     inReplyToEventId = navTarget.inReplyToEventId,
+                    initialCaption = navTarget.initialCaption,
                 )
                 createNode<AttachmentsPreviewNode>(buildContext, listOf(inputs))
             }
@@ -983,6 +993,32 @@ class MessagesFlowNode(
         delay(10.milliseconds)
         // Then push the new threads screen on top
         backstack.push(NavTarget.Thread(threadId, focusedEventId))
+    }
+
+    override suspend fun attachSharedMedia(media: List<MessagesEntryPoint.SharedMedia>, initialCaption: String?) {
+        waitForChildAttached<MessagesNode>()
+        val attachments = media
+            .take(DEFAULT_MAX_PICK_ITEMS)
+            .map { item ->
+                val localMedia = localMediaFactory.createFromUri(
+                    uri = item.uri,
+                    mimeType = item.mimeType,
+                    name = null,
+                    formattedFileSize = null,
+                )
+                Attachment.Media(localMedia)
+            }
+            .toImmutableList()
+        if (attachments.isNotEmpty()) {
+            backstack.push(
+                NavTarget.AttachmentPreview(
+                    timelineMode = Timeline.Mode.Live,
+                    attachments = attachments,
+                    inReplyToEventId = null,
+                    initialCaption = initialCaption,
+                )
+            )
+        }
     }
 
     private fun exitSelectionMode() {

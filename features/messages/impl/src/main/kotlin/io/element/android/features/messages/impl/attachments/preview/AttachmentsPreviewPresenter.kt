@@ -74,6 +74,7 @@ class AttachmentsPreviewPresenter(
     @Assisted private val onDoneListener: OnDoneListener,
     @Assisted timelineMode: Timeline.Mode,
     @Assisted private val inReplyToEventId: EventId?,
+    @Assisted private val initialCaption: String? = null,
     mediaSenderFactory: MediaSenderFactory,
     private val mentionLinkBuilder: MentionLinkBuilder,
     private val outgoingFiles: OutgoingFiles,
@@ -94,6 +95,7 @@ class AttachmentsPreviewPresenter(
             timelineMode: Timeline.Mode,
             onDoneListener: OnDoneListener,
             inReplyToEventId: EventId?,
+            initialCaption: String? = null,
         ): AttachmentsPreviewPresenter
     }
 
@@ -137,7 +139,7 @@ class AttachmentsPreviewPresenter(
         var isApplyingImageEdits by remember { mutableStateOf(false) }
         var displayImageEditError by remember { mutableStateOf(false) }
 
-        val markdownTextEditorState = rememberMarkdownTextEditorState(initialText = null, initialFocus = false)
+        val markdownTextEditorState = rememberMarkdownTextEditorState(initialText = initialCaption, initialFocus = false)
         val textEditorState by rememberUpdatedState(
             TextEditorState.Markdown(markdownTextEditorState, isRoomEncrypted = null)
         )

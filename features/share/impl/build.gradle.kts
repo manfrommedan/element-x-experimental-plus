@@ -32,6 +32,7 @@ dependencies {
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.matrix.api)
     implementation(projects.libraries.designsystem)
+    implementation(projects.libraries.uiStrings)
     implementation(projects.libraries.mediaupload.api)
     implementation(projects.libraries.roomselect.api)
     implementation(projects.services.appnavstate.api)

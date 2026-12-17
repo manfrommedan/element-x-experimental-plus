@@ -8,10 +8,8 @@
 
 package io.element.android.appnav
 
-import android.app.Activity
 import android.content.Intent
 import android.os.Parcelable
-import androidx.activity.compose.LocalActivity
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -57,6 +55,7 @@ import io.element.android.features.announcement.api.AnnouncementService
 import io.element.android.features.login.api.LoginParams
 import io.element.android.features.login.api.accesscontrol.AccountProviderAccessControl
 import io.element.android.features.rageshake.api.bugreport.BugReportEntryPoint
+import io.element.android.features.messages.api.MessagesEntryPoint
 import io.element.android.features.share.api.ShareEntryPoint
 import io.element.android.features.share.api.ShareIntentData
 import io.element.android.features.signedout.api.SignedOutEntryPoint
@@ -145,9 +144,6 @@ class RootFlowNode(
      * login params, whatever the order in which the intent and the first nav state emission are processed.
      */
     private var pendingLoginParams: LoginParams? = null
-
-    // Used to close the dedicated share activity after the background send has been scheduled.
-    private var currentActivity: Activity? = null
 
     /**
      * True while the session is being restored and only an empty node is displayed.
@@ -374,7 +370,6 @@ class RootFlowNode(
 
     @Composable
     override fun View(modifier: Modifier) {
-        currentActivity = LocalActivity.current
         val state = presenter.present()
         RootView(
             state = state,
@@ -539,18 +534,8 @@ class RootFlowNode(
             is NavTarget.IncomingShare -> {
                 val callback = object : ShareEntryPoint.Callback {
                     override fun onDone(sessionId: SessionId, roomIds: List<RoomId>) {
-                        // Remove the incoming share screen
+                        // Remove the incoming share screen and stay in the target chat (Telegram-style).
                         backstack.pop()
-                        val activity = currentActivity
-                        val isShareActivity = activity != null && (
-                            activity.javaClass.simpleName == "IncomingShareActivity" ||
-                                activity.intent?.action == Intent.ACTION_SEND ||
-                                activity.intent?.action == Intent.ACTION_SEND_MULTIPLE
-                            )
-                        if (isShareActivity && activity != null) {
-                            activity.finishAndRemoveTask()
-                            return
-                        }
                         lifecycleScope.launch {
                             // Switch to the session which has been used to share the data, if necessary,
                             // and navigate to the room if the data was shared to a single one.
@@ -558,6 +543,27 @@ class RootFlowNode(
                             roomIds.singleOrNull()?.let { roomId ->
                                 loggedInFlowNode.attachRoom(roomId.toRoomIdOrAlias(), clearBackstack = false)
                             }
+                        }
+                    }
+
+                    override fun onPreviewSharedMedia(
+                        sessionId: SessionId,
+                        roomId: RoomId,
+                        shareIntentData: ShareIntentData.Uris,
+                    ) {
+                        backstack.pop()
+                        lifecycleScope.launch {
+                            val loggedInFlowNode = attachSession(sessionId)
+                            val roomFlowNode = loggedInFlowNode.attachRoom(roomId.toRoomIdOrAlias(), clearBackstack = false)
+                            roomFlowNode.attachSharedMedia(
+                                media = shareIntentData.uris.map { uriToShare ->
+                                    MessagesEntryPoint.SharedMedia(
+                                        uri = uriToShare.uri,
+                                        mimeType = uriToShare.mimeType,
+                                    )
+                                },
+                                initialCaption = shareIntentData.text,
+                            )
                         }
                     }
 

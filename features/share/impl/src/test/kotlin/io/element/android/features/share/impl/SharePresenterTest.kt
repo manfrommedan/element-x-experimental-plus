@@ -8,11 +8,13 @@
 
 package io.element.android.features.share.impl
 
+import android.net.Uri
 import app.cash.molecule.RecompositionMode
 import app.cash.molecule.moleculeFlow
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.share.api.ShareIntentData
+import io.element.android.features.share.api.UriToShare
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -20,6 +22,7 @@ import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.A_MESSAGE
 import io.element.android.libraries.matrix.test.A_ROOM_ID
+import io.element.android.libraries.matrix.test.A_ROOM_ID_2
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.A_SESSION_ID_2
 import io.element.android.libraries.matrix.test.FakeMatrixClient
@@ -27,6 +30,7 @@ import io.element.android.libraries.matrix.test.FakeMatrixClientProvider
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.value
+import io.element.android.tests.testutils.robolectric.RobolectricTest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -34,7 +38,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
-class SharePresenterTest {
+class SharePresenterTest : RobolectricTest() {
     @get:Rule
     val warmUpRule = WarmUpRule()
 
@@ -60,7 +64,7 @@ class SharePresenterTest {
             val initialState = awaitItem()
             assertThat(initialState.shareAction.isUninitialized()).isTrue()
             presenter.onRoomSelected(A_SESSION_ID, listOf(A_ROOM_ID))
-            assertThat(awaitItem().shareAction).isEqualTo(AsyncAction.Success(ShareResult(A_SESSION_ID, listOf(A_ROOM_ID))))
+            assertThat(awaitItem().shareAction).isEqualTo(AsyncAction.Success(ShareResult.Sent(A_SESSION_ID, listOf(A_ROOM_ID))))
             advanceUntilIdle()
         }
     }
@@ -82,7 +86,7 @@ class SharePresenterTest {
             assertThat(initialState.shareAction.isUninitialized()).isTrue()
             presenter.onRoomSelected(A_SESSION_ID, listOf(A_ROOM_ID))
             val success = awaitItem()
-            assertThat(success.shareAction).isEqualTo(AsyncAction.Success(ShareResult(A_SESSION_ID, listOf(A_ROOM_ID))))
+            assertThat(success.shareAction).isEqualTo(AsyncAction.Success(ShareResult.Sent(A_SESSION_ID, listOf(A_ROOM_ID))))
             advanceUntilIdle()
             sendResult.assertions().isCalledOnce().with(value(client), value(shareIntentData), value(listOf(A_ROOM_ID)))
         }
@@ -105,7 +109,7 @@ class SharePresenterTest {
             skipItems(1)
             presenter.onRoomSelected(A_SESSION_ID_2, listOf(A_ROOM_ID))
             val success = awaitItem()
-            assertThat(success.shareAction).isEqualTo(AsyncAction.Success(ShareResult(A_SESSION_ID_2, listOf(A_ROOM_ID))))
+            assertThat(success.shareAction).isEqualTo(AsyncAction.Success(ShareResult.Sent(A_SESSION_ID_2, listOf(A_ROOM_ID))))
             advanceUntilIdle()
             getClient.assertions().isCalledOnce().with(value(A_SESSION_ID_2))
             sendResult.assertions().isCalledOnce()
@@ -124,7 +128,7 @@ class SharePresenterTest {
         }.test {
             skipItems(1)
             presenter.onRoomSelected(A_SESSION_ID_2, listOf(A_ROOM_ID))
-            assertThat(awaitItem().shareAction).isEqualTo(AsyncAction.Success(ShareResult(A_SESSION_ID_2, listOf(A_ROOM_ID))))
+            assertThat(awaitItem().shareAction).isEqualTo(AsyncAction.Success(ShareResult.Sent(A_SESSION_ID_2, listOf(A_ROOM_ID))))
             advanceUntilIdle()
             sendResult.assertions().isNeverCalled()
         }
@@ -148,12 +152,85 @@ class SharePresenterTest {
             skipItems(1)
             presenter.onRoomSelected(A_SESSION_ID, listOf(A_ROOM_ID))
             val success = awaitItem()
-            assertThat(success.shareAction).isEqualTo(AsyncAction.Success(ShareResult(A_SESSION_ID, listOf(A_ROOM_ID))))
+            assertThat(success.shareAction).isEqualTo(AsyncAction.Success(ShareResult.Sent(A_SESSION_ID, listOf(A_ROOM_ID))))
             presenter.onRoomSelected(A_SESSION_ID_2, listOf(A_ROOM_ID))
             completable.complete(Result.success(Unit))
             advanceUntilIdle()
             // The second selection has been ignored
             sendResult.assertions().isCalledOnce()
+        }
+    }
+
+    @Test
+    fun `present - sharing media to a single room opens preview instead of auto-sending`() = runTest {
+        val sendResult = lambdaRecorder<MatrixClient, ShareIntentData, List<RoomId>, Result<Unit>> { _, _, _ -> Result.success(Unit) }
+        val shareIntentData = ShareIntentData.Uris(
+            text = "Check this out",
+            uris = listOf(UriToShare(uri = Uri.EMPTY, mimeType = "image/jpeg")),
+        )
+        val presenter = createSharePresenter(
+            shareIntentData = shareIntentData,
+            shareDataSender = FakeShareDataSender(sendResult),
+        )
+        moleculeFlow(RecompositionMode.Immediate) {
+            presenter.present()
+        }.test {
+            skipItems(1)
+            presenter.onRoomSelected(A_SESSION_ID, listOf(A_ROOM_ID))
+            val previewState = awaitItem()
+            assertThat(previewState.shareAction).isEqualTo(
+                AsyncAction.Success(
+                    ShareResult.Preview(
+                        sessionId = A_SESSION_ID,
+                        roomId = A_ROOM_ID,
+                        shareIntentData = shareIntentData,
+                    )
+                )
+            )
+            advanceUntilIdle()
+            sendResult.assertions().isNeverCalled()
+        }
+    }
+
+    @Test
+    fun `present - sharing media to multiple rooms prompts for caption before sending`() = runTest {
+        val client = FakeMatrixClient(sessionId = A_SESSION_ID)
+        val sendResult = lambdaRecorder<MatrixClient, ShareIntentData, List<RoomId>, Result<Unit>> { _, _, _ -> Result.success(Unit) }
+        val uris = listOf(UriToShare(uri = Uri.EMPTY, mimeType = "image/jpeg"))
+        val shareIntentData = ShareIntentData.Uris(text = "Initial", uris = uris)
+        val presenter = createSharePresenter(
+            shareIntentData = shareIntentData,
+            matrixClientProvider = FakeMatrixClientProvider { Result.success(client) },
+            shareDataSender = FakeShareDataSender(sendResult),
+        )
+        moleculeFlow(RecompositionMode.Immediate) {
+            presenter.present()
+        }.test {
+            skipItems(1)
+            presenter.onRoomSelected(A_SESSION_ID, listOf(A_ROOM_ID, A_ROOM_ID_2))
+            val promptState = awaitItem()
+            assertThat(promptState.shareAction.isUninitialized()).isTrue()
+            assertThat(promptState.pendingMultiRoomCaption).isEqualTo(
+                PendingMultiRoomCaption(
+                    sessionId = A_SESSION_ID,
+                    roomIds = listOf(A_ROOM_ID, A_ROOM_ID_2),
+                    initialCaption = "Initial",
+                )
+            )
+            sendResult.assertions().isNeverCalled()
+
+            promptState.eventSink(ShareEvent.ConfirmMultiRoomShare("Edited caption"))
+            val sentState = awaitItem()
+            assertThat(sentState.pendingMultiRoomCaption).isNull()
+            assertThat(sentState.shareAction).isEqualTo(
+                AsyncAction.Success(ShareResult.Sent(A_SESSION_ID, listOf(A_ROOM_ID, A_ROOM_ID_2)))
+            )
+            advanceUntilIdle()
+            sendResult.assertions().isCalledOnce().with(
+                value(client),
+                value(ShareIntentData.Uris(text = "Edited caption", uris = uris)),
+                value(listOf(A_ROOM_ID, A_ROOM_ID_2)),
+            )
         }
     }
 }

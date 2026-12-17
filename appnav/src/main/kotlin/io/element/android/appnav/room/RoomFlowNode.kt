@@ -28,6 +28,7 @@ import io.element.android.appnav.room.joined.JoinedRoomFlowNode
 import io.element.android.appnav.room.joined.JoinedRoomLoadedFlowNode
 import io.element.android.appnav.room.joined.LoadingRoomNodeView
 import io.element.android.features.joinroom.api.JoinRoomEntryPoint
+import io.element.android.features.messages.api.MessagesEntryPoint
 import io.element.android.features.roomaliasresolver.api.RoomAliasResolverEntryPoint
 import io.element.android.features.roomaliasresolver.api.RoomAliasResolverEntryPoint.Params
 import io.element.android.features.roomdirectory.api.RoomDescription
@@ -245,6 +246,11 @@ class RoomFlowNode(
     suspend fun attachThread(threadId: ThreadId, focusedEventId: EventId?) {
         waitForChildAttached<JoinedRoomFlowNode>()
             .attachThread(threadId, focusedEventId)
+    }
+
+    suspend fun attachSharedMedia(media: List<MessagesEntryPoint.SharedMedia>, initialCaption: String?) {
+        waitForChildAttached<JoinedRoomFlowNode>()
+            .attachSharedMedia(media, initialCaption)
     }
 
     private fun loadingNode(buildContext: BuildContext) = node(buildContext) { modifier ->

@@ -8,21 +8,35 @@
 
 package io.element.android.features.share.impl
 
+import io.element.android.features.share.api.ShareIntentData
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
 
 data class ShareState(
     val shareAction: AsyncAction<ShareResult>,
-    val eventSink: (ShareEvent) -> Unit
+    val pendingMultiRoomCaption: PendingMultiRoomCaption? = null,
+    val eventSink: (ShareEvent) -> Unit,
+)
+
+data class PendingMultiRoomCaption(
+    val sessionId: SessionId,
+    val roomIds: List<RoomId>,
+    val initialCaption: String,
 )
 
 /**
- * The result of a successful share.
- * @param sessionId the session which has been used to share the data, it can be another session than the current one.
- * @param roomIds the rooms the data has been shared to.
+ * The result of a completed room selection in the share flow.
  */
-data class ShareResult(
-    val sessionId: SessionId,
-    val roomIds: List<RoomId>,
-)
+sealed interface ShareResult {
+    data class Sent(
+        val sessionId: SessionId,
+        val roomIds: List<RoomId>,
+    ) : ShareResult
+
+    data class Preview(
+        val sessionId: SessionId,
+        val roomId: RoomId,
+        val shareIntentData: ShareIntentData.Uris,
+    ) : ShareResult
+}
