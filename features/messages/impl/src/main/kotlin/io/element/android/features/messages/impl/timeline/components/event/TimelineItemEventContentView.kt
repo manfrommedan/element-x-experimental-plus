@@ -138,8 +138,7 @@ fun TimelineItemEventContentView(
     val caption = content.captionOrNull()
     val showCaption = caption != null &&
         content !is TimelineItemStickerContent &&
-        content !is TimelineItemVoiceContent &&
-        content !is TimelineItemCircleContent
+        content !is TimelineItemVoiceContent
     // If a caption is added, it will be used to get the free space for the overlay, so we don't need to add onContentLayoutChange to the actual content
     val calculatedOnContentLayoutChange = remember(onContentLayoutChange, showCaption) {
         if (showCaption) {
