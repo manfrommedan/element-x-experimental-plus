@@ -25,7 +25,7 @@ cp -R dist/* embedded/android/lib/src/main/assets/element-call/
 # 3. Build the AAR
 #    EC_VERSION is a cosmetic label only (flatDir resolves the AAR by file name,
 #    not version). Keep it on the upstream Element Call base tag this fork
-#    tracks. The shipped AAR is built from commit 01c5cd5ab on top of
+#    tracks. The shipped AAR is built from commit f72e4ec8a on top of
 #    upstream origin/main (e45b73157 / v0.30.0-rc.1), with the fork's phone-voice
 #    UI, .well-known SFU discovery, Android audio route fixes, and mobile video
 #    effects (blur, custom backgrounds, face light) preserved.

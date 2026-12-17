@@ -80,7 +80,7 @@ internal fun VoiceMessageRecording(
 }
 
 @Composable
-private fun RedRecordingDot() {
+internal fun RedRecordingDot() {
     val infiniteTransition = rememberInfiniteTransition("RedRecordingDot")
     val alpha by infiniteTransition.animateFloat(
         initialValue = 1f,

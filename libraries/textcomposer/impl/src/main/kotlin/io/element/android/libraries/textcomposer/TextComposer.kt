@@ -86,6 +86,7 @@ import io.element.android.libraries.matrix.ui.messages.reply.InReplyToDetailsPre
 import io.element.android.libraries.matrix.ui.messages.reply.aProfileDetailsReady
 import io.element.android.libraries.testtags.TestTags
 import io.element.android.libraries.testtags.testTag
+import io.element.android.libraries.textcomposer.components.CircleMessageRecording
 import io.element.android.libraries.textcomposer.components.SendButtonIcon
 import io.element.android.libraries.textcomposer.components.TextFormatting
 import io.element.android.libraries.textcomposer.components.VoiceMessageDeleteButtonIcon
@@ -145,6 +146,7 @@ fun TextComposer(
     composerMediaMode: ComposerMediaMode = ComposerMediaMode.Voice,
     onComposerMediaModeChange: (ComposerMediaMode) -> Unit = {},
     isCircleRecording: Boolean = false,
+    circleRecordingRemainingSeconds: Int? = null,
 ) {
     val markdown = when (state) {
         is TextEditorState.Markdown -> state.state.text.value()
@@ -389,7 +391,10 @@ fun TextComposer(
     }
 
     val voiceRecording = @Composable {
-        when (voiceMessageState) {
+        if (isCircleRecording && circleRecordingRemainingSeconds != null) {
+            CircleMessageRecording(remainingSeconds = circleRecordingRemainingSeconds)
+        } else {
+            when (voiceMessageState) {
             is VoiceMessageState.Preview ->
                 VoiceMessagePreview(
                     isInteractive = !voiceMessageState.isSending,
@@ -409,6 +414,7 @@ fun TextComposer(
                     duration = voiceMessageState.duration,
                 )
             VoiceMessageState.Idle -> {}
+        }
         }
     }
 

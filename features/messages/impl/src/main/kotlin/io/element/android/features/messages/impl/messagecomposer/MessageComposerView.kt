@@ -161,6 +161,7 @@ internal fun MessageComposerView(
         composerMediaMode = composerMediaMode,
         onComposerMediaModeChange = onComposerMediaModeChange,
         isCircleRecording = circleMessageState.isRecording,
+        circleRecordingRemainingSeconds = circleMessageState.remainingSeconds.takeIf { circleMessageState.isRecording },
     )
 
     AsyncActionView(
