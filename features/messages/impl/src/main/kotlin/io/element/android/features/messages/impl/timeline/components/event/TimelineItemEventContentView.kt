@@ -9,11 +9,9 @@
 package io.element.android.features.messages.impl.timeline.components.event
 
 import android.text.SpannedString
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
@@ -153,17 +151,7 @@ fun TimelineItemEventContentView(
 
     val displayInvalidContent = overallValidationState.isInvalid() && !needsContentValidationPerItem
     val displayContentNotFound = overallValidationState.hasUnrecoverableError() && !needsContentValidationPerItem
-    val contentModifier = if (content is TimelineItemCircleContent) {
-        modifier
-            .background(
-                color = ElementTheme.colors.bgSubtleSecondary,
-                shape = RoundedCornerShape(16.dp),
-            )
-            .padding(8.dp)
-    } else {
-        modifier
-    }
-    EqualWidthColumn(modifier = contentModifier) {
+    EqualWidthColumn(modifier = modifier) {
         if (displayInvalidContent) {
             InvalidContentView(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
