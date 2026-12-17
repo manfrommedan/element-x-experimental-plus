@@ -15,6 +15,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import io.element.android.libraries.audio.api.AudioFocus
 import io.element.android.libraries.audio.api.AudioFocusRequester
+import io.element.android.libraries.audio.api.ProximityAudioRouter
 import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.mediaplayer.api.MediaPlayer
@@ -41,6 +42,7 @@ class DefaultMediaPlayer(
     @SessionCoroutineScope
     sessionCoroutineScope: CoroutineScope,
     private val audioFocus: AudioFocus,
+    private val proximityAudioRouter: ProximityAudioRouter,
 ) : MediaPlayer {
     private val listener = object : SimplePlayer.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -52,8 +54,12 @@ class DefaultMediaPlayer(
                 )
             }
             if (isPlaying) {
+                proximityAudioRouter.start(PROXIMITY_OWNER_ID) { useEarpiece ->
+                    player.setUseEarpiece(useEarpiece)
+                }
                 job = sessionCoroutineScope.launch { updateCurrentPosition() }
             } else {
+                proximityAudioRouter.stop(PROXIMITY_OWNER_ID)
                 audioFocus.releaseAudioFocus()
                 job?.cancel()
             }
@@ -164,6 +170,7 @@ class DefaultMediaPlayer(
     }
 
     override fun close() {
+        proximityAudioRouter.stop(PROXIMITY_OWNER_ID)
         player.release()
     }
 
@@ -181,4 +188,8 @@ class DefaultMediaPlayer(
         get() = player.duration.let {
             if (it == C.TIME_UNSET) null else it
         }
+
+    private companion object {
+        const val PROXIMITY_OWNER_ID = "voice-media-player"
+    }
 }

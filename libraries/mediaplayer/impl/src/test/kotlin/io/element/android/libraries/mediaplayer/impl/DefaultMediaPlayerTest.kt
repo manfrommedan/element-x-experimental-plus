@@ -14,7 +14,9 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.audio.api.AudioFocus
 import io.element.android.libraries.audio.api.AudioFocusRequester
+import io.element.android.libraries.audio.api.ProximityAudioRouter
 import io.element.android.libraries.audio.test.FakeAudioFocus
+import io.element.android.libraries.audio.test.FakeProximityAudioRouter
 import io.element.android.libraries.mediaplayer.api.MediaPlayer
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.value
@@ -420,12 +422,47 @@ class DefaultMediaPlayerTest {
         }
     }
 
+    @Test
+    fun `playing starts proximity routing and forwards earpiece changes, pause and close stop it`() = runTest {
+        val earpieceChanges = mutableListOf<Boolean>()
+        val startedOwners = mutableListOf<String>()
+        val stoppedOwners = mutableListOf<String>()
+        val player = FakeSimplePlayer(
+            setUseEarpieceLambda = { earpieceChanges += it },
+            releaseLambda = { },
+        )
+        val proximityRouter = FakeProximityAudioRouter(
+            startLambda = { ownerId, _ -> startedOwners += ownerId },
+            stopLambda = { ownerId -> stoppedOwners += ownerId },
+        )
+        val sut = createDefaultMediaPlayer(
+            simplePlayer = player,
+            audioFocus = FakeAudioFocus(releaseAudioFocusResult = {}),
+            proximityAudioRouter = proximityRouter,
+        )
+
+        player.simulateIsPlayingChanged(true)
+        assertThat(startedOwners).containsExactly("voice-media-player")
+
+        proximityRouter.simulateEarpieceChange(true)
+        proximityRouter.simulateEarpieceChange(false)
+        assertThat(earpieceChanges).containsExactly(true, false).inOrder()
+
+        player.simulateIsPlayingChanged(false)
+        assertThat(stoppedOwners).containsExactly("voice-media-player")
+
+        sut.close()
+        assertThat(stoppedOwners).hasSize(2)
+    }
+
     private fun TestScope.createDefaultMediaPlayer(
         simplePlayer: SimplePlayer = FakeSimplePlayer(),
         audioFocus: AudioFocus = FakeAudioFocus(),
+        proximityAudioRouter: ProximityAudioRouter = FakeProximityAudioRouter(),
     ): DefaultMediaPlayer = DefaultMediaPlayer(
         player = simplePlayer,
         sessionCoroutineScope = backgroundScope,
         audioFocus = audioFocus,
+        proximityAudioRouter = proximityAudioRouter,
     )
 }

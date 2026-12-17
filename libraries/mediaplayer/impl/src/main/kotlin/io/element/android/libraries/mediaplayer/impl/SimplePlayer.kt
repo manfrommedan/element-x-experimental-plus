@@ -8,6 +8,8 @@
 
 package io.element.android.libraries.mediaplayer.impl
 
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 
@@ -28,6 +30,7 @@ interface SimplePlayer {
     fun pause()
     fun seekTo(positionMs: Long)
     fun setPlaybackSpeed(speed: Float)
+    fun setUseEarpiece(useEarpiece: Boolean)
     fun release()
     interface Listener {
         fun onIsPlayingChanged(isPlaying: Boolean)
@@ -75,6 +78,14 @@ class DefaultSimplePlayer(
 
     override fun setPlaybackSpeed(speed: Float) {
         p.setPlaybackParameters(p.playbackParameters.withSpeed(speed))
+    }
+
+    override fun setUseEarpiece(useEarpiece: Boolean) {
+        val attributes = AudioAttributes.Builder()
+            .setUsage(if (useEarpiece) C.USAGE_VOICE_COMMUNICATION else C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+            .build()
+        p.setAudioAttributes(attributes, /* handleAudioFocus = */ false)
     }
 
     override fun release() = p.release()

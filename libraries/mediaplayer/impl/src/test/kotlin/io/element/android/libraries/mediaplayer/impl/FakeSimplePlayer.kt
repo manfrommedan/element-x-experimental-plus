@@ -21,6 +21,7 @@ class FakeSimplePlayer(
     private val pauseLambda: () -> Unit = { lambdaError() },
     private val seekToLambda: (Long) -> Unit = { lambdaError() },
     private val setPlaybackSpeedLambda: (Float) -> Unit = { lambdaError() },
+    private val setUseEarpieceLambda: (Boolean) -> Unit = { },
     private val releaseLambda: () -> Unit = { lambdaError() },
 ) : SimplePlayer {
     private val listeners = mutableListOf<SimplePlayer.Listener>()
@@ -47,6 +48,7 @@ class FakeSimplePlayer(
     override fun pause() = pauseLambda()
     override fun seekTo(positionMs: Long) = seekToLambda(positionMs)
     override fun setPlaybackSpeed(speed: Float) = setPlaybackSpeedLambda(speed)
+    override fun setUseEarpiece(useEarpiece: Boolean) = setUseEarpieceLambda(useEarpiece)
     override fun release() = releaseLambda()
 
     fun simulateIsPlayingChanged(isPlaying: Boolean) {
