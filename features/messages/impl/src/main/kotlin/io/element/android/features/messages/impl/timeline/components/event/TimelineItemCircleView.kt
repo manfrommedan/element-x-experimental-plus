@@ -30,8 +30,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -111,6 +113,11 @@ private fun TimelineItemCircleViewContent(
     )
     val outerSize = animatedMediaSize + CIRCLE_RING * 2
     val a11y = stringResource(CommonStrings.screen_room_circle_message)
+    val hapticFeedback = LocalHapticFeedback.current
+    fun openContextMenu() {
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        onLongClick?.invoke()
+    }
     Box(
         modifier = Modifier
             .size(outerSize)
@@ -118,7 +125,7 @@ private fun TimelineItemCircleViewContent(
                 if (!interactionEnabled) return@pointerInput
                 detectTapGestures(
                     onTap = { state.eventSink(CircleMessageEvent.PlayPause) },
-                    onLongPress = { onLongClick?.invoke() },
+                    onLongPress = { openContextMenu() },
                 )
             },
         contentAlignment = Alignment.Center,
@@ -169,7 +176,7 @@ private fun TimelineItemCircleViewContent(
                     },
                     update = { playerView ->
                         playerView.setOnLongClickListener {
-                            onLongClick?.invoke()
+                            openContextMenu()
                             true
                         }
                         state.eventSink(CircleMessageEvent.BindPlayerView(playerView))
