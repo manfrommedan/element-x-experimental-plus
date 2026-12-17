@@ -12,8 +12,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
@@ -22,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
@@ -115,14 +114,13 @@ private fun TimelineItemCircleViewContent(
     Box(
         modifier = Modifier
             .size(outerSize)
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = interactionEnabled,
-                onClickLabel = a11y,
-                onClick = { state.eventSink(CircleMessageEvent.PlayPause) },
-                onLongClick = onLongClick,
-            ),
+            .pointerInput(interactionEnabled, onLongClick) {
+                if (!interactionEnabled) return@pointerInput
+                detectTapGestures(
+                    onTap = { state.eventSink(CircleMessageEvent.PlayPause) },
+                    onLongPress = { onLongClick?.invoke() },
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
