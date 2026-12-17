@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -153,7 +154,18 @@ fun TimelineItemEventContentView(
 
     val displayInvalidContent = overallValidationState.isInvalid() && !needsContentValidationPerItem
     val displayContentNotFound = overallValidationState.hasUnrecoverableError() && !needsContentValidationPerItem
-    EqualWidthColumn(modifier = modifier) {
+    val contentModifier = if (content is TimelineItemCircleContent) {
+        modifier
+            .widthIn(max = 256.dp)
+            .background(
+                color = ElementTheme.colors.bgSubtleSecondary,
+                shape = RoundedCornerShape(16.dp),
+            )
+            .padding(8.dp)
+    } else {
+        modifier
+    }
+    EqualWidthColumn(modifier = contentModifier) {
         if (displayInvalidContent) {
             InvalidContentView(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -349,18 +361,15 @@ private fun CaptionView(
     // When the new timeline event renderer is enabled and the caption has a parsed tree, render it
     // natively with Compose. Otherwise fall back to the legacy rich text editor view below.
     val captionModifier = if (contained) {
-        modifier
-            .widthIn(max = 240.dp)
-            .background(
-                color = ElementTheme.colors.bgSubtleSecondary,
-                shape = RoundedCornerShape(12.dp),
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+        modifier.padding(top = 4.dp)
     } else {
         modifier
     }
     if (LocalTimelineEventRendererConfig.current.isComposeRendererEnabled && captionTree != null) {
-        Box(captionModifier.semantics { contentDescription = caption }) {
+        Box(
+            modifier = captionModifier.semantics { contentDescription = caption },
+            contentAlignment = if (contained) Alignment.Center else Alignment.TopStart,
+        ) {
             HtmlMessageContent(
                 node = captionTree,
                 currentUserId = LocalTimelineEventRendererConfig.current.currentUserId,
