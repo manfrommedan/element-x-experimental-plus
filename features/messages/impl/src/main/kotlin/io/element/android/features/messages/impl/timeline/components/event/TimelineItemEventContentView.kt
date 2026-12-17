@@ -9,9 +9,12 @@
 package io.element.android.features.messages.impl.timeline.components.event
 
 import android.text.SpannedString
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
@@ -326,6 +329,7 @@ fun TimelineItemEventContentView(
                 onLinkClick = onLinkClick,
                 onLinkLongClick = onLinkLongClick,
                 onContentLayoutChange = onContentLayoutChange,
+                contained = content is TimelineItemCircleContent,
             )
         }
     }
@@ -340,11 +344,23 @@ private fun CaptionView(
     onLinkLongClick: (Link) -> Unit,
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit,
     modifier: Modifier = Modifier,
+    contained: Boolean = false,
 ) {
     // When the new timeline event renderer is enabled and the caption has a parsed tree, render it
     // natively with Compose. Otherwise fall back to the legacy rich text editor view below.
+    val captionModifier = if (contained) {
+        modifier
+            .widthIn(max = 240.dp)
+            .background(
+                color = ElementTheme.colors.bgSubtleSecondary,
+                shape = RoundedCornerShape(12.dp),
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    } else {
+        modifier
+    }
     if (LocalTimelineEventRendererConfig.current.isComposeRendererEnabled && captionTree != null) {
-        Box(modifier.semantics { contentDescription = caption }) {
+        Box(captionModifier.semantics { contentDescription = caption }) {
             HtmlMessageContent(
                 node = captionTree,
                 currentUserId = LocalTimelineEventRendererConfig.current.currentUserId,
@@ -369,11 +385,11 @@ private fun CaptionView(
             formattedCaption ?: SpannedString(caption)
         }
         CompositionLocalProvider(
-            LocalContentColor provides ElementTheme.colors.textPrimary,
-            LocalTextStyle provides ElementTheme.typography.fontBodyLgRegular
+            LocalContentColor provides if (contained) ElementTheme.colors.textSecondary else ElementTheme.colors.textPrimary,
+            LocalTextStyle provides if (contained) ElementTheme.typography.fontBodyMdRegular else ElementTheme.typography.fontBodyLgRegular
         ) {
             EditorStyledText(
-                modifier = modifier,
+                modifier = captionModifier,
                 text = displayedCaption,
                 style = ElementRichTextEditorStyle.textStyle(fontScale = LocalTimelineEventRendererConfig.current.fontScale),
                 onLinkClickedListener = onLinkClick,
