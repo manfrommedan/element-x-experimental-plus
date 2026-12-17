@@ -175,6 +175,9 @@ private fun TimelineItemCircleViewContent(
                         }
                     },
                     update = { playerView ->
+                        playerView.setOnClickListener {
+                            state.eventSink(CircleMessageEvent.PlayPause)
+                        }
                         playerView.setOnLongClickListener {
                             openContextMenu()
                             true
