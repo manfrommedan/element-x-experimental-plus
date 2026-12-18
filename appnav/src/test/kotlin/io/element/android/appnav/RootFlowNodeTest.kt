@@ -17,6 +17,7 @@ import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
 import com.bumble.appyx.core.node.node
 import com.bumble.appyx.navmodel.backstack.activeElement
+import com.bumble.appyx.navmodel.backstack.operation.push
 import com.bumble.appyx.testing.junit4.util.MainDispatcherRule
 import com.bumble.appyx.testing.unit.common.helper.parentNodeTestHelper
 import com.bumble.appyx.utils.customisations.NodeCustomisationDirectoryImpl
@@ -40,6 +41,8 @@ import io.element.android.features.migration.test.FakeAppMigrationRunner
 import io.element.android.features.preferences.test.FakeCacheService
 import io.element.android.features.rageshake.test.FakeBugReportEntryPoint
 import io.element.android.features.share.api.ShareEntryPoint
+import io.element.android.features.share.api.ShareIntentData
+import io.element.android.features.share.api.UriToShare
 import io.element.android.features.share.test.FakeShareIntentHandler
 import io.element.android.features.signedout.api.SignedOutEntryPoint
 import io.element.android.features.signedout.test.FakeSignedOutEntryPoint
@@ -54,6 +57,7 @@ import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.test.A_ROOM_ID
+import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.FakeSdkMetadata
 import io.element.android.libraries.matrix.test.auth.FakeMatrixAuthenticationService
@@ -320,6 +324,40 @@ class RootFlowNodeTest : RobolectricTest() {
         assertThat(rootFlowNode.backstack.activeElement).isEqualTo(RootFlowNode.NavTarget.NotLoggedInFlow(null))
     }
 
+    @Test
+    fun `shared media preview callback does not overflow the stack`() = runTest {
+        lateinit var shareCallback: ShareEntryPoint.Callback
+        val shareEntryPoint = object : ShareEntryPoint {
+            override fun createNode(
+                parentNode: Node,
+                buildContext: BuildContext,
+                params: ShareEntryPoint.Params,
+                callback: ShareEntryPoint.Callback,
+            ): Node {
+                shareCallback = callback
+                return node(buildContext) {}
+            }
+        }
+        val rootFlowNode = createRootFlowNode(
+            loginEntryPoint = FakeLoginEntryPoint { buildContext, _ -> node(buildContext) {} },
+            shareEntryPoint = shareEntryPoint,
+        )
+        rootFlowNode.parentNodeTestHelper()
+        runCurrent()
+        val shareIntentData = ShareIntentData.Uris(
+            text = null,
+            uris = listOf(UriToShare(Uri.parse("content://sender/image.jpg"), "image/jpeg")),
+        )
+        rootFlowNode.backstack.push(RootFlowNode.NavTarget.IncomingShare(A_SESSION_ID, shareIntentData))
+        runCurrent()
+
+        val result = runCatching {
+            shareCallback.onPreviewSharedMedia(A_SESSION_ID, A_ROOM_ID, shareIntentData)
+        }
+
+        assertThat(result.exceptionOrNull()).isNull()
+    }
+
     private fun twoSessionsStore(setLatestSessionResult: (String) -> Unit) = InMemorySessionStore(
         initialList = listOf(
             aSessionData(sessionId = "@alice:example.com"),
@@ -348,6 +386,14 @@ class RootFlowNodeTest : RobolectricTest() {
         permalinkParser: PermalinkParser = FakePermalinkParser(),
         permalinkSessionResolver: PermalinkSessionResolver = FakePermalinkSessionResolver(),
         signedOutEntryPoint: SignedOutEntryPoint = FakeSignedOutEntryPoint { buildContext -> node(buildContext) {} },
+        shareEntryPoint: ShareEntryPoint = object : ShareEntryPoint {
+            override fun createNode(
+                parentNode: Node,
+                buildContext: BuildContext,
+                params: ShareEntryPoint.Params,
+                callback: ShareEntryPoint.Callback,
+            ): Node = lambdaError()
+        },
     ): RootFlowNode {
         val matrixSessionCache = MatrixSessionCache(
             authenticationService = FakeMatrixAuthenticationService(),
@@ -417,14 +463,7 @@ class RootFlowNodeTest : RobolectricTest() {
                 appForegroundStateService = FakeAppForegroundStateService(),
             ),
             appCoroutineScope = backgroundScope,
-            shareEntryPoint = object : ShareEntryPoint {
-                override fun createNode(
-                    parentNode: Node,
-                    buildContext: BuildContext,
-                    params: ShareEntryPoint.Params,
-                    callback: ShareEntryPoint.Callback,
-                ): Node = lambdaError()
-            },
+            shareEntryPoint = shareEntryPoint,
         )
     }
 }

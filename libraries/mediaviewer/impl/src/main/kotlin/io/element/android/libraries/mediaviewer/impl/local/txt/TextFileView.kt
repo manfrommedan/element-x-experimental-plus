@@ -32,7 +32,11 @@ import io.element.android.libraries.mediaviewer.impl.viewer.topAppBarHeight
 import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.BufferedReader
 
+@Suppress("InjectDispatcher")
 @Composable
 fun TextFileView(
     localMedia: LocalMedia?,
@@ -44,10 +48,11 @@ fun TextFileView(
     LaunchedEffect(localMedia?.uri) {
         data.value = AsyncData.Loading()
         if (localMedia?.uri != null) {
-            // Load the file content
-            val result = runCatchingExceptions {
-                context.contentResolver.openInputStream(localMedia.uri).use {
-                    it?.bufferedReader()?.readLines()?.toList().orEmpty()
+            val result = withContext(Dispatchers.IO) {
+                runCatchingExceptions {
+                    context.contentResolver.openInputStream(localMedia.uri).use {
+                        it?.bufferedReader()?.let(::readTextFilePreview).orEmpty()
+                    }
                 }
             }
             data.value = if (result.isSuccess) {
@@ -94,6 +99,34 @@ private fun TextFileContentView(
         }
     }
 }
+
+internal fun readTextFilePreview(
+    reader: BufferedReader,
+    maxLines: Int = MAX_PREVIEW_LINES,
+    maxChars: Int = MAX_PREVIEW_CHARS,
+): List<String> {
+    val lines = mutableListOf<String>()
+    var charCount = 0
+    var isTruncated = false
+    while (lines.size < maxLines && charCount < maxChars) {
+        val line = reader.readLine() ?: break
+        val remainingChars = maxChars - charCount
+        if (line.length > remainingChars) {
+            lines += line.take(remainingChars)
+            charCount = maxChars
+            isTruncated = true
+            break
+        }
+        lines += line
+        charCount += line.length + 1
+    }
+    if (lines.size == maxLines || charCount >= maxChars) isTruncated = true
+    if (isTruncated) lines += "…"
+    return lines
+}
+
+private const val MAX_PREVIEW_LINES = 1_000
+private const val MAX_PREVIEW_CHARS = 1_000_000
 
 @PreviewsDayNight
 @Composable

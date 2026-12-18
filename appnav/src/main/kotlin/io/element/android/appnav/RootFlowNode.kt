@@ -552,7 +552,7 @@ class RootFlowNode(
                         roomId: RoomId,
                         shareIntentData: ShareIntentData.Uris,
                     ) {
-                        onPreviewSharedMedia(sessionId, roomId, shareIntentData)
+                        this@RootFlowNode.onPreviewSharedMedia(sessionId, roomId, shareIntentData)
                     }
 
                     override fun onCancel() {
