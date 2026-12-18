@@ -41,4 +41,41 @@ class TextFilePreviewTest {
 
         assertThat(result).containsExactly("12345", "…").inOrder()
     }
+
+    @Test
+    fun `file exactly at the line limit is not marked as truncated`() {
+        val result = readTextFilePreview(
+            reader = BufferedReader(StringReader("first\nsecond")),
+            maxLines = 2,
+            maxChars = 100,
+        )
+
+        assertThat(result).containsExactly("first", "second").inOrder()
+    }
+
+    @Test
+    fun `file exactly at the character limit is not marked as truncated`() {
+        val result = readTextFilePreview(
+            reader = BufferedReader(StringReader("12345")),
+            maxLines = 10,
+            maxChars = 5,
+        )
+
+        assertThat(result).containsExactly("12345").inOrder()
+    }
+
+    @Test
+    fun `long line is read without readLine`() {
+        val reader = object : BufferedReader(StringReader("1234567890")) {
+            override fun readLine(): String = error("readLine must not be used")
+        }
+
+        val result = readTextFilePreview(
+            reader = reader,
+            maxLines = 1,
+            maxChars = 5,
+        )
+
+        assertThat(result).containsExactly("12345", "…").inOrder()
+    }
 }

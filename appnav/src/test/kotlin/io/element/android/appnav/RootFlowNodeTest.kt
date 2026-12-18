@@ -16,6 +16,7 @@ import com.bumble.appyx.core.modality.AncestryInfo
 import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
 import com.bumble.appyx.core.node.node
+import com.bumble.appyx.navmodel.backstack.BackStack
 import com.bumble.appyx.navmodel.backstack.activeElement
 import com.bumble.appyx.navmodel.backstack.operation.push
 import com.bumble.appyx.testing.junit4.util.MainDispatcherRule
@@ -325,7 +326,7 @@ class RootFlowNodeTest : RobolectricTest() {
     }
 
     @Test
-    fun `shared media preview callback does not overflow the stack`() = runTest {
+    fun `shared media preview closes the room selection without overflowing the stack`() = runTest {
         lateinit var shareCallback: ShareEntryPoint.Callback
         val shareEntryPoint = object : ShareEntryPoint {
             override fun createNode(
@@ -340,6 +341,7 @@ class RootFlowNodeTest : RobolectricTest() {
         }
         val rootFlowNode = createRootFlowNode(
             loginEntryPoint = FakeLoginEntryPoint { buildContext, _ -> node(buildContext) {} },
+            sessionStore = InMemorySessionStore(initialList = listOf(aSessionData(sessionId = A_SESSION_ID.value))),
             shareEntryPoint = shareEntryPoint,
         )
         rootFlowNode.parentNodeTestHelper()
@@ -354,8 +356,13 @@ class RootFlowNodeTest : RobolectricTest() {
         val result = runCatching {
             shareCallback.onPreviewSharedMedia(A_SESSION_ID, A_ROOM_ID, shareIntentData)
         }
+        runCurrent()
 
         assertThat(result.exceptionOrNull()).isNull()
+        val roomSelectionStates = rootFlowNode.backstack.elements.value
+            .filter { it.key.navTarget is RootFlowNode.NavTarget.IncomingShare }
+            .map { it.targetState }
+        assertThat(roomSelectionStates).contains(BackStack.State.DESTROYED)
     }
 
     private fun twoSessionsStore(setLatestSessionResult: (String) -> Unit) = InMemorySessionStore(

@@ -106,22 +106,25 @@ internal fun readTextFilePreview(
     maxChars: Int = MAX_PREVIEW_CHARS,
 ): List<String> {
     val lines = mutableListOf<String>()
+    val currentLine = StringBuilder()
     var charCount = 0
-    var isTruncated = false
-    while (lines.size < maxLines && charCount < maxChars) {
-        val line = reader.readLine() ?: break
-        val remainingChars = maxChars - charCount
-        if (line.length > remainingChars) {
-            lines += line.take(remainingChars)
-            charCount = maxChars
-            isTruncated = true
-            break
-        }
-        lines += line
-        charCount += line.length + 1
+    fun finishLine() {
+        if (currentLine.lastOrNull() == '\r') currentLine.setLength(currentLine.length - 1)
+        lines += currentLine.toString()
+        currentLine.setLength(0)
     }
-    if (lines.size == maxLines || charCount >= maxChars) isTruncated = true
-    if (isTruncated) lines += "…"
+    while (lines.size < maxLines && charCount < maxChars) {
+        val nextChar = reader.read()
+        if (nextChar == -1) break
+        if (nextChar == '\n'.code) {
+            finishLine()
+        } else {
+            currentLine.append(nextChar.toChar())
+        }
+        charCount++
+    }
+    if (currentLine.isNotEmpty()) finishLine()
+    if (reader.read() != -1) lines += "…"
     return lines
 }
 
