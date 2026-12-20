@@ -12,6 +12,7 @@ package io.element.android.features.call.impl.utils
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Looper
 import android.webkit.WebView
@@ -34,6 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToneGenerator
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -98,6 +100,68 @@ class WebViewAudioManagerTest {
         mainDispatcher.scheduler.advanceUntilIdle()
 
         assertThat(audioManager.communicationDevice?.id).isEqualTo(speaker.id)
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.S])
+    @Suppress("DEPRECATION")
+    fun `Android 12 speaker selection does not report the requested id as a confirmed route`() = runTest {
+        val speaker = loudspeaker()
+        useDevices(speaker)
+        val webView = WebView(context)
+        val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
+        manager.onCallStarted()
+        val lastScript = shadowOf(webView).lastEvaluatedJavascript
+
+        manager.simulateWebViewDevicePick(speaker.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_NORMAL)
+        assertThat(audioManager.isSpeakerphoneOn).isTrue()
+        assertThat(shadowOf(webView).lastEvaluatedJavascript).isEqualTo(lastScript)
+        manager.onCallStopped()
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun `a rejected bluetooth switch keeps the confirmed route without forcing legacy sco`() = runTest {
+        val speaker = loudspeaker()
+        val headset = bluetooth()
+        useDevices(speaker, headset)
+        val webView = WebView(context)
+        val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
+        manager.onCallStarted()
+        manager.simulateWebViewDevicePick(speaker.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        val deviceShadow = shadowOf(audioManager)
+        deviceShadow.lockCommunicationDevice(true)
+        try {
+            manager.simulateWebViewDevicePick(headset.id)
+            mainDispatcher.scheduler.advanceUntilIdle()
+
+            assertThat(audioManager.communicationDevice?.id).isEqualTo(speaker.id)
+            assertThat(audioManager.isBluetoothScoOn).isFalse()
+            assertThat(shadowOf(webView).lastEvaluatedJavascript).isEqualTo("controls.setAudioDevice(\"${speaker.id}\");")
+        } finally {
+            deviceShadow.lockCommunicationDevice(false)
+            manager.onCallStopped()
+        }
+    }
+
+    @Test
+    fun `ordinary remote leave plays a completion tone`() = runTest {
+        ShadowToneGenerator.reset()
+        useDevices(loudspeaker())
+        val manager = newManager(this, isAudioOnlyCall = true)
+        manager.onCallStarted()
+
+        manager.simulateCallFeedback("left")
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(ShadowToneGenerator.getPlayedTones().map { it.type() })
+            .containsExactly(ToneGenerator.TONE_PROP_BEEP)
+        manager.onCallStopped()
     }
 
     @Test
@@ -238,6 +302,8 @@ class WebViewAudioManagerTest {
     private fun WebViewAudioManager.simulateRinging(ringing: Boolean) = invokeBridge("setRinging", Boolean::class.javaPrimitiveType, ringing)
 
     private fun WebViewAudioManager.simulatePlaybackStarted() = invokeBridge("onTrackReady")
+
+    private fun WebViewAudioManager.simulateCallFeedback(feedback: String) = invokeBridge("playCallFeedback", String::class.java, feedback)
 
     private fun WebViewAudioManager.simulateWebViewDevicePick(deviceId: Int) = invokeBridge("setAudioDevice", String::class.java, deviceId.toString())
 

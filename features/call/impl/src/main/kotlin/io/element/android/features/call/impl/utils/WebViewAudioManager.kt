@@ -156,6 +156,7 @@ internal class WebViewAudioManager(
     }
 
     private val routeReportJob = AtomicReference<Job?>(null)
+
     // Updated by AudioDeviceCallback on the main thread, where routes are also selected.
     private val disconnectedOutputIds = mutableSetOf<Int>()
 
@@ -350,6 +351,7 @@ internal class WebViewAudioManager(
         playbackSetupJob.getAndSet(null)?.cancel()
         disconnectedOutputIds.clear()
         setRingbackPlaying(false)
+        callFeedbackJob?.cancel()
         releasePinnedRingRoute(force = true)
 
         abandonVoipAudioFocus()
@@ -380,6 +382,35 @@ internal class WebViewAudioManager(
      */
     private var ringbackTone: ToneGenerator? = null
     private val ringbackJob = AtomicReference<Job?>(null)
+    private var callFeedbackJob: Job? = null
+
+    private fun playCallFeedback(feedback: String) {
+        if (!isInCallMode.get()) return
+        val tone = when (feedback) {
+            "connected" -> ToneGenerator.TONE_PROP_ACK
+            "reconnecting", "left" -> ToneGenerator.TONE_PROP_BEEP
+            "timeout", "decline" -> ToneGenerator.TONE_PROP_NACK
+            else -> return
+        }
+        setRingbackPlaying(false)
+        callFeedbackJob?.cancel()
+        callFeedbackJob = coroutineScope.launch(Dispatchers.Main) {
+            if (!isInCallMode.get()) return@launch
+            val generator = runCatchingExceptions {
+                ToneGenerator(AudioManager.STREAM_VOICE_CALL, CALL_FEEDBACK_VOLUME)
+            }.onFailure { Timber.w(it, "Audio: could not create a call feedback tone") }.getOrNull() ?: return@launch
+            try {
+                val started = runCatchingExceptions {
+                    generator.startTone(tone, CALL_FEEDBACK_DURATION_MS)
+                }.onFailure { Timber.w(it, "Audio: could not start a call feedback tone") }.getOrDefault(false)
+                if (started) {
+                    delay(CALL_FEEDBACK_DURATION_MS.toLong())
+                }
+            } finally {
+                generator.release()
+            }
+        }
+    }
 
     private fun setRingbackPlaying(playing: Boolean) {
         if (playing) {
@@ -480,6 +511,9 @@ internal class WebViewAudioManager(
             onRingingChanged = { ringing ->
                 coroutineScope.launch(Dispatchers.Main) { setRingbackPlaying(ringing) }
             },
+            onCallFeedback = { feedback ->
+                coroutineScope.launch(Dispatchers.Main) { playCallFeedback(feedback) }
+            },
             onAudioPlaybackStarted = {
                 val job = coroutineScope.launch(Dispatchers.Main) {
                     if (!isInCallMode.get() || hasRegisteredCallbacks) return@launch
@@ -527,6 +561,10 @@ internal class WebViewAudioManager(
         Timber.d("Adding callback in controls.onRingingChanged")
         webView.evaluateJavascript(
             "controls.onRingingChanged = (ringing) => { androidNativeBridge.setRinging(ringing); };",
+            null,
+        )
+        webView.evaluateJavascript(
+            "controls.onCallFeedback = (feedback) => { androidNativeBridge.playCallFeedback(feedback); };",
             null,
         )
     }
@@ -578,12 +616,12 @@ internal class WebViewAudioManager(
                         Timber.e(it, "Could not set communication device.")
                     }.getOrDefault(false)
                     if (!applied) {
-                        // Some vendors reject setCommunicationDevice while their own stack is mid-handover.
-                        // Falling back keeps the route honest instead of leaving the user on the loudspeaker.
-                        Timber.w("Audio: setCommunicationDevice refused ${device.id}, falling back to the legacy route")
-                        selectAudioDeviceLegacy(device)
-                        // The refusal means no listener callback is coming, so report what we settled on.
-                        reportEffectiveRoute(communicationDevice?.id?.toString() ?: device.id.toString())
+                        // Don't mix legacy SCO flags with the communication-device API during a handover.
+                        Timber.w("Audio: setCommunicationDevice refused ${device.id}")
+                        val effectiveDevice = communicationDevice
+                        reportEffectiveRoute(effectiveDevice?.id?.toString())
+                        updateProximityForDevice(effectiveDevice)
+                        return
                     }
                 }
             } else {
@@ -595,9 +633,8 @@ internal class WebViewAudioManager(
             }
         } else {
             selectAudioDeviceLegacy(device)
-            // No communication device is ever set on this path, so the change listener stays silent
-            // and this is the only chance to tell Element Call where the audio actually went.
-            reportEffectiveRoute(device?.id?.toString())
+            // Legacy flags request a route but do not confirm where WebRTC is playing.
+            // Do not send the request back as a platform route event.
         }
 
         updateProximityForDevice(device)
@@ -606,8 +643,7 @@ internal class WebViewAudioManager(
     /**
      * Routes audio the pre-[Build.VERSION_CODES.S] way, by toggling the speakerphone and SCO flags.
      *
-     * This is also the fallback whenever [AudioManager.setCommunicationDevice] refuses a device, and
-     * the only path we use while the audio mode is [AudioManager.MODE_NORMAL], because the
+     * This is the only path we use while the audio mode is [AudioManager.MODE_NORMAL], because the
      * communication-device API is a no-op outside of communication mode.
      */
     @Suppress("DEPRECATION")
@@ -676,6 +712,7 @@ internal class WebViewAudioManager(
 private class AndroidWebViewAudioBridge(
     private val onAudioDeviceSelected: (String) -> Unit,
     private val onRingingChanged: (Boolean) -> Unit,
+    private val onCallFeedback: (String) -> Unit,
     private val onAudioPlaybackStarted: () -> Unit,
 ) {
     @JavascriptInterface
@@ -683,6 +720,9 @@ private class AndroidWebViewAudioBridge(
         Timber.d("Ringing changed in webview: $ringing")
         onRingingChanged(ringing)
     }
+
+    @JavascriptInterface
+    fun playCallFeedback(feedback: String) = onCallFeedback(feedback)
 
     @JavascriptInterface
     fun setAudioDevice(id: String) {
@@ -759,3 +799,5 @@ internal data class SerializableAudioDevice(
 
 /** Loud enough to hear against the earpiece, quiet enough not to startle. */
 private const val RINGBACK_VOLUME = 80
+private const val CALL_FEEDBACK_VOLUME = 30
+private const val CALL_FEEDBACK_DURATION_MS = 240
