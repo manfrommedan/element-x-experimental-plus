@@ -12,6 +12,8 @@ package io.element.android.features.preferences.impl.advanced
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import io.element.android.features.preferences.impl.R
 import io.element.android.libraries.preferences.api.store.UrlPreviewValue
@@ -64,6 +66,15 @@ class AdvancedSettingsViewTest : RobolectricTest() {
         )
         clickOn(R.string.screen_advanced_settings_show_link_previews_all)
         eventsRecorder.assertSingle(AdvancedSettingsEvent.SetUrlPreviewValue(UrlPreviewValue.On))
+    }
+
+    @Test
+    fun `custom video background is described as custom`() = runAndroidComposeUiTest {
+        setAdvancedSettingsView(
+            state = aAdvancedSettingsState(backgroundEffect = "added:custom-id"),
+        )
+
+        onNodeWithText("Custom background").assertIsDisplayed()
     }
 
     @Test

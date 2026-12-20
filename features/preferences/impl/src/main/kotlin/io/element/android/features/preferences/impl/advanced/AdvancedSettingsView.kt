@@ -79,7 +79,11 @@ fun AdvancedSettingsView(
                             "blur" -> R.string.screen_advanced_settings_video_effects_blur
                             "image:arc" -> R.string.screen_advanced_settings_video_effects_arc
                             "image:glow" -> R.string.screen_advanced_settings_video_effects_glow
-                            else -> R.string.screen_advanced_settings_video_effects_none
+                            else -> if (state.backgroundEffect.startsWith("added:")) {
+                                R.string.screen_advanced_settings_video_effects_custom
+                            } else {
+                                R.string.screen_advanced_settings_video_effects_none
+                            }
                         }
                     )
                 )

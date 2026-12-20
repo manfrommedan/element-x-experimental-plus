@@ -45,6 +45,7 @@
     <string name="screen_advanced_settings_video_effects_blur">"Blur background"</string>
     <string name="screen_advanced_settings_video_effects_arc">"Arc background"</string>
     <string name="screen_advanced_settings_video_effects_glow">"Glow background"</string>
+    <string name="screen_advanced_settings_video_effects_custom">"Custom background"</string>
 
     <!-- Advanced settings toggle: collapse runs of redacted (deleted) events in timelines. -->
     <string name="screen_advanced_settings_hide_redacted_events_toggle_title">"Collapse deleted messages"</string>
