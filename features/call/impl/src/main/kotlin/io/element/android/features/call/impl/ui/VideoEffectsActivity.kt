@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.doOnLayout
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewAssetLoader
 import dev.zacsweers.metro.AppScope
@@ -153,7 +154,8 @@ class VideoEffectsActivity : AppCompatActivity() {
                 )
             }
         }
-        loadUrl(url)
+        // Let AndroidView apply the available size and system insets before the page lays out.
+        doOnLayout { loadUrl(url) }
     }
 
     private inner class BackgroundEffectBridge {
