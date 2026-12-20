@@ -21,7 +21,6 @@ import io.element.android.features.rageshake.api.logs.ApplicationInfoLogger
 import io.element.android.libraries.androidutils.mxtr.MxtrBridge
 import io.element.android.libraries.architecture.bindings
 import io.element.android.libraries.di.DependencyInjectionGraphOwner
-import io.element.android.libraries.matrix.api.SdkMetadata
 import io.element.android.libraries.matrix.impl.mxtr.MxtrHttpProxy
 import io.element.android.libraries.matrix.impl.mxtr.MxtrPreferencesStore
 import io.element.android.libraries.workmanager.api.di.MetroWorkerFactory

@@ -559,7 +559,10 @@ class MessagesPresenterSelectionTest {
             shareableLinkBuilder = io.element.android.libraries.matrix.test.permalink.FakeShareableLinkBuilder(),
             composerPresenter = messageComposerPresenter,
             voiceMessageComposerPresenterFactory = FakeDefaultVoiceMessageComposerPresenterFactory(backgroundScope),
-            circleMessageComposerPresenterFactory = io.element.android.features.messages.test.timeline.circlemessages.composer.FakeDefaultCircleMessageComposerPresenterFactory(backgroundScope),
+            circleMessageComposerPresenterFactory =
+                io.element.android.features.messages.test.timeline.circlemessages.composer.FakeDefaultCircleMessageComposerPresenterFactory(
+                    backgroundScope,
+                ),
             timelinePresenter = { aTimelineState(timelineItems = timelineItems, eventSink = timelineEventSink) },
             timelineProtectionPresenter = { aTimelineProtectionState() },
             identityChangeStatePresenter = { anIdentityChangeState() },

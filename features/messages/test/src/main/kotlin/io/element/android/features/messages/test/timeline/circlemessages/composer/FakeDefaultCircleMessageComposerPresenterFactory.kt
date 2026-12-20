@@ -9,9 +9,9 @@ package io.element.android.features.messages.test.timeline.circlemessages.compos
 
 import io.element.android.features.messages.impl.circlemessages.composer.DefaultCircleMessageComposerPresenter
 import io.element.android.features.messages.test.FakeMessageComposerContext
+import io.element.android.libraries.audio.test.FakeAudioFocus
 import io.element.android.libraries.circlerecorder.test.FakeCircleRecorder
 import io.element.android.libraries.matrix.api.timeline.Timeline
-import io.element.android.libraries.audio.test.FakeAudioFocus
 import io.element.android.libraries.mediaupload.api.MediaSender
 import io.element.android.libraries.mediaupload.test.FakeMediaSender
 import io.element.android.libraries.permissions.test.FakePermissionsPresenterFactory
