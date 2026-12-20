@@ -13,7 +13,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.JavascriptInterface
-import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -64,14 +63,6 @@ class VideoEffectsActivity : AppCompatActivity() {
     @Inject lateinit var userAgentProvider: UserAgentProvider
 
     private var webView: WebView? = null
-    private val cameraPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        val request = pendingPermissionRequest ?: return@registerForActivityResult
-        pendingPermissionRequest = null
-        if (grants.values.all { it }) request.grant(request.resources)
-    }
-    private var pendingPermissionRequest: PermissionRequest? = null
     private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -133,16 +124,6 @@ class VideoEffectsActivity : AppCompatActivity() {
         addJavascriptInterface(BackgroundEffectBridge(), "androidVideoEffects")
         val assetLoader = createElementCallAssetLoader(context)
         webChromeClient = object : WebChromeClient() {
-            override fun onPermissionRequest(request: PermissionRequest) {
-                val permissions = mapWebkitPermissions(request.resources)
-                if (permissions.isEmpty()) {
-                    request.deny()
-                    return
-                }
-                pendingPermissionRequest = request
-                cameraPermissionLauncher.launch(permissions.toTypedArray())
-            }
-
             override fun onShowFileChooser(
                 webView: WebView,
                 filePathCallback: ValueCallback<Array<Uri>>,
