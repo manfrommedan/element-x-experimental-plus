@@ -13,6 +13,7 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Looper
 import android.webkit.WebView
 import com.google.common.truth.Truth.assertThat
 import io.element.android.tests.testutils.plantTestTimber
@@ -81,6 +82,54 @@ class WebViewAudioManagerTest {
     }
 
     @Test
+    fun `delayed bluetooth selection after disconnect does not clear the speaker route`() = runTest {
+        val headset = bluetooth()
+        val speaker = loudspeaker()
+        useDevices(headset, speaker)
+        val manager = newManager(this, isAudioOnlyCall = true)
+        manager.onCallStarted()
+        manager.simulateWebViewDevicePick(headset.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(headset.id)
+
+        useDevices(speaker)
+        manager.simulateWebViewDevicePick(speaker.id)
+        manager.simulateWebViewDevicePick(headset.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(speaker.id)
+    }
+
+    @Test
+    fun `device removal takes precedence over a stale platform list until reconnection`() = runTest {
+        val headset = bluetooth()
+        val speaker = loudspeaker()
+        useDevices(headset, speaker)
+        val deviceShadow = shadowOf(audioManager)
+        deviceShadow.setOutputDevices(listOf(headset, speaker))
+        val manager = newManager(this, isAudioOnlyCall = true)
+        manager.onCallStarted()
+        manager.simulatePlaybackStarted()
+        mainDispatcher.scheduler.advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        deviceShadow.removeOutputDevice(headset, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertThat(audioManager.availableCommunicationDevices).contains(headset)
+        manager.simulateWebViewDevicePick(speaker.id)
+        manager.simulateWebViewDevicePick(headset.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(speaker.id)
+
+        deviceShadow.addOutputDevice(headset, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        manager.simulateWebViewDevicePick(headset.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(headset.id)
+        manager.onCallStopped()
+    }
+
+    @Test
     fun `playback start releases our pin when nothing else took over`() = runTest {
         useDevices(earpiece(), loudspeaker())
         val manager = newManager(this, isAudioOnlyCall = true)
@@ -140,9 +189,29 @@ class WebViewAudioManagerTest {
         assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_NORMAL)
     }
 
-    private fun newManager(scope: CoroutineScope, isAudioOnlyCall: Boolean): WebViewAudioManager {
+    @Test
+    fun `stopping before delayed playback setup clears a selected route without updating the webview`() = runTest {
+        val speaker = loudspeaker()
+        val webView = WebView(context)
+        useDevices(speaker)
+        val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
+        manager.onCallStarted()
+        manager.simulateWebViewDevicePick(speaker.id)
+        manager.simulatePlaybackStarted()
+        mainDispatcher.scheduler.runCurrent()
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(speaker.id)
+        val lastScript = shadowOf(webView).lastEvaluatedJavascript
+
+        manager.onCallStopped()
+        assertThat(audioManager.communicationDevice).isNull()
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(shadowOf(webView).lastEvaluatedJavascript).isEqualTo(lastScript)
+    }
+
+    private fun newManager(scope: CoroutineScope, isAudioOnlyCall: Boolean, webView: WebView = WebView(context)): WebViewAudioManager {
         return WebViewAudioManager(
-            webView = WebView(context),
+            webView = webView,
             coroutineScope = scope,
             onInvalidAudioDeviceAdded = {},
             isAudioOnlyCall = isAudioOnlyCall,

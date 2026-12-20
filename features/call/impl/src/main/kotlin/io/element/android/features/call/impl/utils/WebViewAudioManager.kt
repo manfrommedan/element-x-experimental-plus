@@ -46,13 +46,19 @@ import kotlin.time.Duration.Companion.seconds
  *
  * See also: [Element Call controls docs.](https://github.com/element-hq/element-call/blob/livekit/docs/controls.md#audio-devices)
  */
-class WebViewAudioManager(
+internal interface CallWebViewAudioManager {
+    val isInCallMode: AtomicBoolean
+    fun onCallStarted()
+    fun onCallStopped()
+}
+
+internal class WebViewAudioManager(
     private val webView: WebView,
     private val coroutineScope: CoroutineScope,
     private val onInvalidAudioDeviceAdded: (InvalidAudioDeviceReason) -> Unit,
     /** Audio-only calls prefer the earpiece over the loudspeaker for the initial route. */
     private val isAudioOnlyCall: Boolean = false,
-) {
+) : CallWebViewAudioManager {
     private val json by lazy {
         Json {
             encodeDefaults = true
@@ -150,6 +156,8 @@ class WebViewAudioManager(
     }
 
     private val routeReportJob = AtomicReference<Job?>(null)
+    // Updated by AudioDeviceCallback on the main thread, where routes are also selected.
+    private val disconnectedOutputIds = mutableSetOf<Int>()
 
     /**
      * Tells Element Call which device the audio is really coming out of.
@@ -174,7 +182,10 @@ class WebViewAudioManager(
      */
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
-            val validNewDevices = addedDevices.orEmpty().filter { it.type in wantedDeviceTypes && it.isSink }
+            if (!isInCallMode.get()) return
+            val addedOutputs = addedDevices.orEmpty().filter { it.isSink }
+            addedOutputs.forEach { disconnectedOutputIds.remove(it.id) }
+            val validNewDevices = addedOutputs.filter { it.type in wantedDeviceTypes }
             if (validNewDevices.isEmpty()) return
 
             // We need to calculate the available devices ourselves, since calling `listAudioDevices` will return an outdated list
@@ -183,8 +194,9 @@ class WebViewAudioManager(
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
-            // Update the available devices
-            // Element Call will then decide to switch devices if needed
+            if (!isInCallMode.get()) return
+            // The platform list can lag behind the callback, including when a queued selection arrives.
+            removedDevices.orEmpty().filter { it.isSink }.mapTo(disconnectedOutputIds) { it.id }
             setAvailableAudioDevices()
         }
     }
@@ -205,6 +217,7 @@ class WebViewAudioManager(
     private var pinnedRingRoute: AudioDeviceInfo? = null
 
     private var hasRegisteredCallbacks = false
+    private val playbackSetupJob = AtomicReference<Job?>(null)
 
     /** Held for the duration of the call so other apps don't yank our stream. Only set on API 26+. */
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -215,7 +228,7 @@ class WebViewAudioManager(
     /**
      * Marks if the WebView audio is in call mode or not.
      */
-    val isInCallMode = AtomicBoolean(false)
+    override val isInCallMode = AtomicBoolean(false)
 
     init {
         Timber.d("Audio: WebViewAudioManager init - isAudioOnlyCall=$isAudioOnlyCall, BT-disabled=$disableBluetoothAudioDevices")
@@ -229,7 +242,7 @@ class WebViewAudioManager(
      *
      * It'll set the audio mode to [AudioManager.MODE_IN_COMMUNICATION] if possible, register the audio device callback and set the available audio devices.
      */
-    fun onCallStarted() {
+    override fun onCallStarted() {
         if (!isInCallMode.compareAndSet(false, true)) {
             Timber.w("Audio: tried to enable webview in-call audio mode while already in it")
             return
@@ -319,7 +332,7 @@ class WebViewAudioManager(
      *
      * It's the counterpart of [onCallStarted], and should be called as a pair with it once the call has ended.
      */
-    fun onCallStopped() {
+    override fun onCallStopped() {
         if (!isInCallMode.compareAndSet(true, false)) {
             Timber.w("Audio: tried to disable webview in-call audio mode while already disabled")
             return
@@ -334,11 +347,16 @@ class WebViewAudioManager(
         // call dropped while still ringing never registered them, and returning here used to
         // leave the tone ringing and the pin in place.
         routeReportJob.getAndSet(null)?.cancel()
+        playbackSetupJob.getAndSet(null)?.cancel()
+        disconnectedOutputIds.clear()
         setRingbackPlaying(false)
         releasePinnedRingRoute(force = true)
 
         abandonVoipAudioFocus()
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audioManager.clearCommunicationDevice()
+        }
         audioManager.mode = AudioManager.MODE_NORMAL
         if (!hasRegisteredCallbacks) {
             Timber.w("Audio: tried to disable webview in-call audio mode without registering callbacks")
@@ -346,11 +364,11 @@ class WebViewAudioManager(
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            audioManager.clearCommunicationDevice()
             audioManager.removeOnCommunicationDeviceChangedListener(commsDeviceChangedListener)
         }
 
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
+        hasRegisteredCallbacks = false
     }
 
     /**
@@ -452,15 +470,19 @@ class WebViewAudioManager(
             onAudioDeviceSelected = { selectedDeviceId ->
                 coroutineScope.launch(Dispatchers.Main) {
                     if (!isInCallMode.get()) return@launch
-                    previousSelectedDevice = listAudioDevices().find { it.id.toString() == selectedDeviceId }
-                    audioManager.selectAudioDevice(selectedDeviceId)
+                    // A queued WebView selection can outlive the device. It is not a request
+                    // to clear the route Android or the user has already switched to.
+                    val device = listAudioDevices().find { it.id.toString() == selectedDeviceId } ?: return@launch
+                    previousSelectedDevice = device
+                    audioManager.selectAudioDevice(device)
                 }
             },
             onRingingChanged = { ringing ->
                 coroutineScope.launch(Dispatchers.Main) { setRingbackPlaying(ringing) }
             },
             onAudioPlaybackStarted = {
-                coroutineScope.launch(Dispatchers.Main) {
+                val job = coroutineScope.launch(Dispatchers.Main) {
+                    if (!isInCallMode.get() || hasRegisteredCallbacks) return@launch
                     // The ring is over once the first media plays, so it is time to hand the
                     // route back: WebRTC takes the communication device for itself right here,
                     // and on MIUI two owners fight each other until the mic goes silent.
@@ -469,6 +491,7 @@ class WebViewAudioManager(
                     // Even with the callback, it seems like starting the audio takes a bit on the webview side,
                     // so we add an extra delay here to make sure it's ready
                     delay(2.seconds)
+                    if (!isInCallMode.get() || hasRegisteredCallbacks) return@launch
 
                     // Calling this ahead of time makes the default audio device to not use the right audio stream
                     setAvailableAudioDevices()
@@ -482,6 +505,7 @@ class WebViewAudioManager(
 
                     hasRegisteredCallbacks = true
                 }
+                playbackSetupJob.getAndSet(job)?.cancel()
             },
         )
         Timber.d("Setting androidNativeBridge javascript interface in webview")
@@ -518,7 +542,7 @@ class WebViewAudioManager(
         } else {
             val rawAudioDevices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             rawAudioDevices.filter { it.type in wantedDeviceTypes && it.isSink }
-        }.sortedWith(audioDeviceComparator)
+        }.filterNot { it.id in disconnectedOutputIds }.sortedWith(audioDeviceComparator)
     }
 
     /**
@@ -534,24 +558,6 @@ class WebViewAudioManager(
         webView.evaluateJavascript("controls.setAvailableAudioDevices($deviceList);", {
             Timber.d("Audio: setAvailableAudioDevices result: $it")
         })
-    }
-
-    /**
-     * Selects the audio device on the OS based on the provided device id.
-     *
-     * It will select the device only if it is available in the list of audio devices.
-     *
-     * @param device The id of the audio device to select.
-     */
-    private fun AudioManager.selectAudioDevice(device: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val audioDevice = availableCommunicationDevices.find { it.id.toString() == device }
-            selectAudioDevice(audioDevice)
-        } else {
-            val rawAudioDevices = getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            val audioDevice = rawAudioDevices.find { it.id.toString() == device }
-            selectAudioDevice(audioDevice)
-        }
     }
 
     /**
