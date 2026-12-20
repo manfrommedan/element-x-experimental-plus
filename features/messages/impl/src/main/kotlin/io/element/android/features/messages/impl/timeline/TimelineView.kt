@@ -545,9 +545,9 @@ private fun BoxScope.TimelineScrollHelper(
      * The report is delayed until the screen is at least started, so that events received while the app is not
      * visible (for instance after a sync triggered by a push while the phone is locked) are not marked as read.
      */
-    suspend fun reportScrollFinishedAt(firstVisibleIndex: Int) {
+    suspend fun reportScrollFinished() {
         lifecycle.withStarted {
-            latestOnScrollFinishAt(firstVisibleIndex)
+            latestOnScrollFinishAt(lazyListState.firstVisibleItemIndex)
         }
     }
 
@@ -556,7 +556,7 @@ private fun BoxScope.TimelineScrollHelper(
      * This fixes the issue where the user is seeing typing notification and so the read receipt is not sent
      * when a new message comes in.
      *
-     * When already at the bottom, the read receipts are still sent by invoking [reportScrollFinishedAt] directly.
+     * When already at the bottom, the read receipts are still sent by invoking [reportScrollFinished] directly.
      */
     fun scrollToBottom(force: Boolean) {
         coroutineScope.launch {
@@ -566,19 +566,19 @@ private fun BoxScope.TimelineScrollHelper(
                 firstVisibleIndex > 10 -> {
                     lazyListState.scrollToItem(0)
                     // This scroll starts and ends in the same frame, so `isScrollInProgress` never changes for the composition: report it directly
-                    reportScrollFinishedAt(0)
+                    reportScrollFinished()
                 }
                 areTimelineAnimationsEnabled && !isAtBottom -> {
                     // The items may be animating, see [animateScrollToBottom]
                     lazyListState.animateScrollToBottom()
-                    reportScrollFinishedAt(0)
+                    reportScrollFinished()
                 }
                 firstVisibleIndex != 0 -> lazyListState.animateScrollToItem(0)
                 force && !isAtBottom -> {
                     lazyListState.scrollToItem(0)
-                    reportScrollFinishedAt(0)
+                    reportScrollFinished()
                 }
-                force -> reportScrollFinishedAt(0)
+                force -> reportScrollFinished()
             }
         }
     }
@@ -631,7 +631,7 @@ private fun BoxScope.TimelineScrollHelper(
     LaunchedEffect(isScrollFinished, hasAnyEvent) {
         if (isScrollFinished && hasAnyEvent) {
             // Notify the parent composable about the first visible item index when scrolling finishes
-            reportScrollFinishedAt(lazyListState.firstVisibleItemIndex)
+            reportScrollFinished()
         }
     }
 

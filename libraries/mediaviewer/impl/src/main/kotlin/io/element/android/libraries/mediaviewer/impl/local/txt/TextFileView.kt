@@ -108,23 +108,29 @@ internal fun readTextFilePreview(
     val lines = mutableListOf<String>()
     val currentLine = StringBuilder()
     var charCount = 0
+    var afterCarriageReturn = false
     fun finishLine() {
-        if (currentLine.lastOrNull() == '\r') currentLine.setLength(currentLine.length - 1)
         lines += currentLine.toString()
         currentLine.setLength(0)
     }
     while (lines.size < maxLines && charCount < maxChars) {
         val nextChar = reader.read()
         if (nextChar == -1) break
-        if (nextChar == '\n'.code) {
-            finishLine()
-        } else {
-            currentLine.append(nextChar.toChar())
-        }
         charCount++
+        when (nextChar) {
+            '\r'.code -> finishLine()
+            '\n'.code -> if (!afterCarriageReturn) finishLine()
+            else -> currentLine.append(nextChar.toChar())
+        }
+        afterCarriageReturn = nextChar == '\r'.code
     }
     if (currentLine.isNotEmpty()) finishLine()
-    if (reader.read() != -1) lines += "…"
+    var nextChar = reader.read()
+    // At the line limit, a pending LF belongs to the last CRLF delimiter.
+    if (afterCarriageReturn && nextChar == '\n'.code && charCount < maxChars) {
+        nextChar = reader.read()
+    }
+    if (nextChar != -1) lines += "…"
     return lines
 }
 

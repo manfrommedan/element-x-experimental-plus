@@ -14,6 +14,22 @@ import java.io.StringReader
 
 class TextFilePreviewTest {
     @Test
+    fun `preview supports mixed line endings and empty lines`() {
+        val result = readTextFilePreview(BufferedReader(StringReader("first\rsecond\r\n\nthird\r")))
+
+        assertThat(result).containsExactly("first", "second", "", "third").inOrder()
+    }
+
+    @Test
+    fun `CRLF at the line limit is not marked as truncated unless content follows`() {
+        val complete = readTextFilePreview(BufferedReader(StringReader("first\r\n")), maxLines = 1)
+        val truncated = readTextFilePreview(BufferedReader(StringReader("first\r\nsecond")), maxLines = 1)
+
+        assertThat(complete).containsExactly("first")
+        assertThat(truncated).containsExactly("first", "…").inOrder()
+    }
+
+    @Test
     fun `small file is read completely`() {
         val result = readTextFilePreview(BufferedReader(StringReader("first\nsecond\nthird")))
 
