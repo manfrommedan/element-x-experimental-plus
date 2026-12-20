@@ -35,6 +35,7 @@ class FakeCallWidgetProvider(
         getWidgetStartVideoMuted = startVideoMuted
         return Result.success(
             CallWidgetProvider.GetWidgetResult(
+                phoneStyleEnabled = false,
                 driver = widgetDriver,
                 url = url,
             )

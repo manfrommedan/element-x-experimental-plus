@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import timber.log.Timber
 
 private const val EMBEDDED_CALL_WIDGET_BASE_URL = "https://appassets.androidplatform.net/element-call/index.html"
+private const val PHONE_STYLE_WIDGET_BASE_URL = "https://appassets.androidplatform.net/element-call-plus/index.html"
 
 /**
  * URL fragment params layered onto the widget URL under the phone-style Labs flag.
@@ -77,8 +78,12 @@ class DefaultCallWidgetProvider(
             ?: matrixClient.getJoinedRoom(roomId)
             ?: error("Room not found")
 
+        val phoneStyleEnabled = featureFlagService.isFeatureEnabled(FeatureFlags.PhoneVoiceLayout)
+        check(phoneStyleEnabled || !startVideoMuted || isAudioCall) {
+            "Answering without camera requires the phone-style call bundle"
+        }
         val customBaseUrl = appPreferencesStore.getCustomElementCallBaseUrlFlow().firstOrNull()
-        val baseUrl = customBaseUrl ?: EMBEDDED_CALL_WIDGET_BASE_URL
+        val baseUrl = customBaseUrl ?: if (phoneStyleEnabled) PHONE_STYLE_WIDGET_BASE_URL else EMBEDDED_CALL_WIDGET_BASE_URL
 
         val roomInfo = room.info()
         val isEncrypted = roomInfo.isEncrypted ?: room.getUpdatedIsEncrypted().getOrThrow()
@@ -89,7 +94,6 @@ class DefaultCallWidgetProvider(
             isAudioCall = isAudioCall,
             hasActiveCall = roomInfo.hasRoomCall,
         )
-        val phoneStyleEnabled = featureFlagService.isFeatureEnabled(FeatureFlags.PhoneVoiceLayout)
         // Calls are dark whatever the app is set to, which is what upstream does and what every
         // other dialler does. Letting the phone-voice layer follow a light app theme turned the
         // call white, and next to the same screen in dark it simply looked worse.
@@ -103,7 +107,7 @@ class DefaultCallWidgetProvider(
 
         val urlParams = buildList {
             addAll(phoneStyleUrlParams(phoneStyleEnabled, isAudioCall))
-            if (startVideoMuted && !isAudioCall) {
+            if (phoneStyleEnabled && startVideoMuted && !isAudioCall) {
                 // Answer a video call with the camera initially off without
                 // advertising it as an audio call to the other participants.
                 add("startVideoMuted=true")
@@ -120,6 +124,7 @@ class DefaultCallWidgetProvider(
         CallWidgetProvider.GetWidgetResult(
             driver = driver,
             url = finalUrl,
+            phoneStyleEnabled = phoneStyleEnabled,
         )
     }
 }

@@ -31,7 +31,7 @@ class WebViewWidgetMessageInterceptor(
     private val webView: WebView,
     private val onUrlLoaded: (String) -> Unit,
     private val onError: (String?) -> Unit,
-    private val onRenderGone: () -> Unit,
+    private val onRenderGone: (() -> Unit)?,
 ) : WidgetMessageInterceptor {
     companion object {
         // We call both the WebMessageListener and the JavascriptInterface objects in JS with this
@@ -156,6 +156,7 @@ class WebViewWidgetMessageInterceptor(
             }
 
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                val handleRenderGone = onRenderGone ?: return super.onRenderProcessGone(view, detail)
                 // The render process died (a crash or a low-memory kill). The WebView is
                 // unusable from now on, and it can no longer post us a close message, so
                 // the call screen would be stuck on a dead blank page. Returning true
@@ -165,7 +166,7 @@ class WebViewWidgetMessageInterceptor(
                 // didCrash needs API 26, same as this callback, but lint judges them apart.
                 val didCrash = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) detail?.didCrash() else null
                 Timber.e("Call WebView render process gone (didCrash=$didCrash)")
-                onRenderGone()
+                handleRenderGone()
                 return true
             }
 

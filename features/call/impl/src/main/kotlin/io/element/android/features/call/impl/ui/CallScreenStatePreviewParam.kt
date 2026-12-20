@@ -35,6 +35,7 @@ internal fun aCallScreenState(
         userAgent = userAgent,
         isCallActive = isCallActive,
         isAudioOnlyCall = isAudioOnlyCall,
+        phoneStyleEnabled = false,
         eventSink = eventSink,
     )
 }

@@ -10,6 +10,7 @@ package io.element.android.features.call.impl.utils
 
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.widget.CallWidgetSettingsProvider
@@ -129,7 +130,7 @@ class DefaultCallWidgetProviderTest {
     }
 
     @Test
-    fun `getWidget - answering a video call without camera adds the audio call intent to the url`() = runTest {
+    fun `getWidget - selects upstream by default and the fork only with the phone style flag`() = runTest {
         val room = FakeJoinedRoom(
             generateWidgetWebViewUrlResult = { _, _, _, _ -> Result.success("url") },
             getWidgetDriverResult = { Result.success(FakeMatrixWidgetDriver()) },
@@ -137,7 +138,40 @@ class DefaultCallWidgetProviderTest {
         val client = FakeMatrixClient().apply {
             givenGetRoomResult(A_ROOM_ID, room)
         }
-        val provider = createProvider(matrixClientProvider = FakeMatrixClientProvider { Result.success(client) })
+        val settingsProvider = FakeCallWidgetSettingsProvider()
+        val flags = FakeFeatureFlagService()
+        val provider = createProvider(
+            matrixClientProvider = FakeMatrixClientProvider { Result.success(client) },
+            callWidgetSettingsProvider = settingsProvider,
+            featureFlagService = flags,
+        )
+        val upstream = provider.getWidget(A_SESSION_ID, A_ROOM_ID, true, "clientId", "languageTag", "theme").getOrThrow()
+        flags.setFeatureEnabled(FeatureFlags.PhoneVoiceLayout, true)
+        val fork = provider.getWidget(A_SESSION_ID, A_ROOM_ID, true, "clientId", "languageTag", "theme").getOrThrow()
+
+        assertThat(settingsProvider.providedBaseUrls).containsExactly(
+            "https://appassets.androidplatform.net/element-call/index.html",
+            "https://appassets.androidplatform.net/element-call-plus/index.html",
+        ).inOrder()
+        assertThat(upstream.phoneStyleEnabled).isFalse()
+        assertThat(upstream.url).isEqualTo("url")
+        assertThat(fork.phoneStyleEnabled).isTrue()
+        assertThat(fork.url).contains("phoneVoiceLayout=true")
+    }
+
+    @Test
+    fun `getWidget - answering without camera keeps the video call intent when phone style is enabled`() = runTest {
+        val room = FakeJoinedRoom(
+            generateWidgetWebViewUrlResult = { _, _, _, _ -> Result.success("url") },
+            getWidgetDriverResult = { Result.success(FakeMatrixWidgetDriver()) },
+        )
+        val client = FakeMatrixClient().apply {
+            givenGetRoomResult(A_ROOM_ID, room)
+        }
+        val provider = createProvider(
+            matrixClientProvider = FakeMatrixClientProvider { Result.success(client) },
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.PhoneVoiceLayout.key to true)),
+        )
         val url = provider.getWidget(
             A_SESSION_ID,
             A_ROOM_ID,

@@ -91,6 +91,7 @@ class CallScreenPresenter(
     override fun present(): CallScreenState {
         val coroutineScope = rememberCoroutineScope()
         val urlState = remember { mutableStateOf<AsyncData<String>>(AsyncData.Uninitialized) }
+        val phoneStyleEnabled = remember { mutableStateOf(false) }
         val callWidgetDriver = remember { mutableStateOf<MatrixWidgetDriver?>(null) }
         val messageInterceptor = remember { mutableStateOf<WidgetMessageInterceptor?>(null) }
         var isWidgetLoaded by rememberSaveable { mutableStateOf(false) }
@@ -107,8 +108,6 @@ class CallScreenPresenter(
         // Hangup and Close can both fire; this guards against double persistence.
         var summarySaved by rememberSaveable { mutableStateOf(false) }
         val languageTag = languageTagProvider.provideLanguageTag()
-        // Pass the app theme; DefaultCallWidgetProvider keeps it only with the phone-voice layer
-        // and otherwise forces upstream's dark Element Call (#7162).
         val theme = if (ElementTheme.isLightTheme) "light" else "dark"
 
         DisposableEffect(Unit) {
@@ -118,6 +117,7 @@ class CallScreenPresenter(
                 fetchRoomCallUrl(
                     callData = callData,
                     urlState = urlState,
+                    phoneStyleEnabled = phoneStyleEnabled,
                     callWidgetDriver = callWidgetDriver,
                     languageTag = languageTag,
                     theme = theme,
@@ -264,6 +264,7 @@ class CallScreenPresenter(
             userAgent = userAgent,
             isCallActive = isWidgetLoaded,
             isAudioOnlyCall = isAudioOnlyCall,
+            phoneStyleEnabled = phoneStyleEnabled.value,
             eventSink = ::handleEvent,
         )
     }
@@ -271,6 +272,7 @@ class CallScreenPresenter(
     private suspend fun fetchRoomCallUrl(
         callData: CallData,
         urlState: MutableState<AsyncData<String>>,
+        phoneStyleEnabled: MutableState<Boolean>,
         callWidgetDriver: MutableState<MatrixWidgetDriver?>,
         languageTag: String?,
         theme: String?,
@@ -286,6 +288,7 @@ class CallScreenPresenter(
                 startVideoMuted = callData.startVideoMuted,
             ).getOrThrow()
             callWidgetDriver.value = result.driver
+            phoneStyleEnabled.value = result.phoneStyleEnabled
             Timber.d("Call widget driver initialized for sessionId: ${callData.sessionId}, roomId: ${callData.roomId}")
             result.url
         }

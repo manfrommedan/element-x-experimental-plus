@@ -28,5 +28,6 @@ interface CallWidgetProvider {
     data class GetWidgetResult(
         val driver: MatrixWidgetDriver,
         val url: String,
+        val phoneStyleEnabled: Boolean,
     )
 }

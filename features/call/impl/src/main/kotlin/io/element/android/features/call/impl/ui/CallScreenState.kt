@@ -17,5 +17,6 @@ data class CallScreenState(
     val isCallActive: Boolean,
     /** Voice-only flag - earpiece-first audio routing; phone-style WebView layout. */
     val isAudioOnlyCall: Boolean,
+    val phoneStyleEnabled: Boolean,
     val eventSink: (CallScreenEvent) -> Unit,
 )

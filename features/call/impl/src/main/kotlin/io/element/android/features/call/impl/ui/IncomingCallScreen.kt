@@ -59,7 +59,7 @@ internal fun IncomingCallScreen(
     notificationData: CallNotificationData,
     onAnswer: (CallNotificationData) -> Unit,
     onCancel: () -> Unit,
-    onAnswerWithoutCamera: (CallNotificationData) -> Unit,
+    onAnswerWithoutCamera: ((CallNotificationData) -> Unit)?,
     phoneStyleIncomingCall: Boolean = false,
 ) {
     OnboardingBackground()
@@ -107,7 +107,7 @@ internal fun IncomingCallScreen(
                 textAlign = TextAlign.Center,
             )
         }
-        if (phoneStyleIncomingCall && !notificationData.audioOnly) {
+        if (phoneStyleIncomingCall && !notificationData.audioOnly && onAnswerWithoutCamera != null) {
             AnswerWithoutCameraButton(
                 onClick = { onAnswerWithoutCamera(notificationData) },
             )

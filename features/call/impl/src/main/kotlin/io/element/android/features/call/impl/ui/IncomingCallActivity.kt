@@ -134,6 +134,12 @@ class IncomingCallActivity : AppCompatActivity() {
                 val phoneStyleIncomingCall by featureFlagService
                     .isFeatureEnabledFlow(FeatureFlags.PhoneIncomingCall)
                     .collectAsState(initial = true)
+                val phoneStyleCalls by featureFlagService
+                    .isFeatureEnabledFlow(FeatureFlags.PhoneVoiceLayout)
+                    .collectAsState(initial = false)
+                val nativeCalls by featureFlagService
+                    .isFeatureEnabledFlow(FeatureFlags.NativeCall)
+                    .collectAsState(initial = true)
                 ElementThemeApp(
                     appPreferencesStore = appPreferencesStore,
                     featureFlagService = featureFlagService,
@@ -145,7 +151,7 @@ class IncomingCallActivity : AppCompatActivity() {
                         notificationData = notificationData,
                         onAnswer = ::onAnswer,
                         onCancel = ::onCancel,
-                        onAnswerWithoutCamera = ::onAnswerWithoutCamera,
+                        onAnswerWithoutCamera = if (phoneStyleCalls && !nativeCalls) ::onAnswerWithoutCamera else null,
                         phoneStyleIncomingCall = phoneStyleIncomingCall,
                     )
                 }

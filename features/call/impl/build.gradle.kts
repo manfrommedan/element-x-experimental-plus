@@ -87,8 +87,8 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.coil.compose)
     implementation(libs.serialization.json)
-    // Fork phone-voice Element Call, built from element-call-experimental-plus
-    // (embedded/android AAR) instead of the stock upstream element-call-embedded.
+    implementation(libs.element.call.embedded)
+    // The opt-in fork uses its own asset path; it must not replace upstream's assets.
     implementation(":element-call-embedded-plus@aar")
     implementation(projects.features.callnative.api)
     api(projects.features.call.api)

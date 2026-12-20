@@ -43,7 +43,9 @@ import io.element.android.features.call.impl.R
 import io.element.android.features.call.impl.pip.PictureInPictureEvent
 import io.element.android.features.call.impl.pip.PictureInPictureState
 import io.element.android.features.call.impl.pip.aPictureInPictureState
+import io.element.android.features.call.impl.utils.CallWebViewAudioManager
 import io.element.android.features.call.impl.utils.InvalidAudioDeviceReason
+import io.element.android.features.call.impl.utils.UpstreamWebViewAudioManager
 import io.element.android.features.call.impl.utils.WebViewAudioManager
 import io.element.android.features.call.impl.utils.WebViewPipController
 import io.element.android.features.call.impl.utils.WebViewWidgetMessageInterceptor
@@ -95,7 +97,7 @@ internal fun CallScreenView(
             onSubmit = { state.eventSink(CallScreenEvent.Hangup) },
         )
     } else {
-        var webViewAudioManager by remember { mutableStateOf<WebViewAudioManager?>(null) }
+        var webViewAudioManager by remember { mutableStateOf<CallWebViewAudioManager?>(null) }
         val coroutineScope = rememberCoroutineScope()
 
         var invalidAudioDeviceReason by remember { mutableStateOf<InvalidAudioDeviceReason?>(null) }
@@ -135,6 +137,7 @@ internal fun CallScreenView(
             },
             onConsoleMessage = onConsoleMessage,
             onShowFileChooser = { filePathCallback, fileChooserParams ->
+                if (!state.phoneStyleEnabled) return@CallWebView false
                 pendingFilePathCallback?.onReceiveValue(null)
                 pendingFilePathCallback = filePathCallback
                 val mimeType = fileChooserParams?.acceptTypes
@@ -168,14 +171,17 @@ internal fun CallScreenView(
                         }
                     },
                     onError = { state.eventSink(CallScreenEvent.OnWebViewError(it)) },
-                    onRenderGone = { state.eventSink(CallScreenEvent.WebViewRenderGone) },
+                    onRenderGone = if (state.phoneStyleEnabled) {
+                        { state.eventSink(CallScreenEvent.WebViewRenderGone) }
+                    } else {
+                        null
+                    },
                 )
-                webViewAudioManager = WebViewAudioManager(
-                    webView = webView,
-                    coroutineScope = coroutineScope,
-                    onInvalidAudioDeviceAdded = { invalidAudioDeviceReason = it },
-                    isAudioOnlyCall = state.isAudioOnlyCall,
-                )
+                webViewAudioManager = if (state.phoneStyleEnabled) {
+                    WebViewAudioManager(webView, coroutineScope, { invalidAudioDeviceReason = it }, state.isAudioOnlyCall)
+                } else {
+                    UpstreamWebViewAudioManager(webView, coroutineScope) { invalidAudioDeviceReason = it }
+                }
                 state.eventSink(CallScreenEvent.SetupMessageChannels(interceptor))
                 val pipController = WebViewPipController(
                     webView = webView,
@@ -237,7 +243,7 @@ private fun CallWebView(
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
             Text("WebView - can't be previewed")
         }
-    } else {
+    } else if (url is AsyncData.Success) {
         AndroidView(
             modifier = modifier,
             factory = { context ->
