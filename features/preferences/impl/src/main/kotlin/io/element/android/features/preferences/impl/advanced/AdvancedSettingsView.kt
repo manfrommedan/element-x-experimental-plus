@@ -40,7 +40,6 @@ fun AdvancedSettingsView(
     state: AdvancedSettingsState,
     onBackClick: () -> Unit,
     onOpenMxtrSettings: () -> Unit,
-    onOpenVideoEffects: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snackbarDispatcher = LocalSnackbarDispatcher.current
@@ -67,29 +66,6 @@ fun AdvancedSettingsView(
             },
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.LockSolid())),
             onClick = onOpenMxtrSettings,
-        )
-        ListItem(
-            content = {
-                Text(text = stringResource(id = R.string.screen_advanced_settings_video_effects_title))
-            },
-            supportingContent = {
-                Text(
-                    text = stringResource(
-                        id = when (state.backgroundEffect) {
-                            "blur" -> R.string.screen_advanced_settings_video_effects_blur
-                            "image:arc" -> R.string.screen_advanced_settings_video_effects_arc
-                            "image:glow" -> R.string.screen_advanced_settings_video_effects_glow
-                            else -> if (state.backgroundEffect.startsWith("added:")) {
-                                R.string.screen_advanced_settings_video_effects_custom
-                            } else {
-                                R.string.screen_advanced_settings_video_effects_none
-                            }
-                        }
-                    )
-                )
-            },
-            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.VideoCallSolid())),
-            onClick = onOpenVideoEffects,
         )
         // The wifi-only auto-download toggle stays hidden until the matrix media cache
         // story is fully sorted: on app restart Coil's disk cache isn't reliably
@@ -176,6 +152,5 @@ private fun ContentToPreview(state: AdvancedSettingsState) {
         state = state,
         onBackClick = { },
         onOpenMxtrSettings = {},
-        onOpenVideoEffects = {},
     )
 }

@@ -12,7 +12,6 @@ package io.element.android.features.preferences.impl.advanced
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import io.element.android.features.preferences.impl.R
@@ -69,23 +68,10 @@ class AdvancedSettingsViewTest : RobolectricTest() {
     }
 
     @Test
-    fun `custom video background is described as custom`() = runAndroidComposeUiTest {
-        setAdvancedSettingsView(
-            state = aAdvancedSettingsState(backgroundEffect = "added:custom-id"),
-        )
+    fun `video effects entry is hidden`() = runAndroidComposeUiTest {
+        setAdvancedSettingsView(state = aAdvancedSettingsState())
 
-        onNodeWithText("Custom background").assertIsDisplayed()
-    }
-
-    @Test
-    fun `clicking on video effects invokes the expected callback`() = runAndroidComposeUiTest {
-        ensureCalledOnce {
-            setAdvancedSettingsView(
-                state = aAdvancedSettingsState(),
-                onOpenVideoEffects = it,
-            )
-            clickOn(R.string.screen_advanced_settings_video_effects_title)
-        }
+        onNodeWithText("Video effects").assertDoesNotExist()
     }
 
     @Test
@@ -107,14 +93,12 @@ private fun AndroidComposeUiTest<ComponentActivity>.setAdvancedSettingsView(
     state: AdvancedSettingsState,
     onBackClick: () -> Unit = EnsureNeverCalled(),
     onOpenMxtrSettings: () -> Unit = EnsureNeverCalled(),
-    onOpenVideoEffects: () -> Unit = EnsureNeverCalled(),
 ) {
     setContent {
         AdvancedSettingsView(
             state = state,
             onBackClick = onBackClick,
             onOpenMxtrSettings = onOpenMxtrSettings,
-            onOpenVideoEffects = onOpenVideoEffects,
         )
     }
 }
