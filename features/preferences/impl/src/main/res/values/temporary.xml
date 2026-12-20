@@ -39,6 +39,13 @@
     <!-- Labs toggle: answer an incoming call from the lock screen without unlocking. -->
     <string name="screen_labs_enable_answer_call_on_lock_screen">"Answer calls without unlocking"</string>
     <string name="screen_labs_enable_answer_call_on_lock_screen_description">"Answer an incoming call straight from the lock screen, without unlocking the device first, like WhatsApp. You still need to unlock to leave the call for the rest of the app."</string>
+    <string name="screen_advanced_settings_video_effects_title">"Video effects"</string>
+    <string name="screen_advanced_settings_video_effects_subtitle">"Preview and choose your video background before a call"</string>
+    <string name="screen_advanced_settings_video_effects_none">"No background effect"</string>
+    <string name="screen_advanced_settings_video_effects_blur">"Blur background"</string>
+    <string name="screen_advanced_settings_video_effects_arc">"Arc background"</string>
+    <string name="screen_advanced_settings_video_effects_glow">"Glow background"</string>
+
     <!-- Advanced settings toggle: collapse runs of redacted (deleted) events in timelines. -->
     <string name="screen_advanced_settings_hide_redacted_events_toggle_title">"Collapse deleted messages"</string>
     <string name="screen_advanced_settings_hide_redacted_events_toggle_subtitle">"Three or more deleted messages in a row are collapsed into one item. Tap to expand."</string>

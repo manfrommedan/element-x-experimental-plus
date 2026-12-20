@@ -36,6 +36,12 @@ interface AppPreferencesStore {
     /** The Element Call URL the user has overridden, or `null` when the homeserver's own value should be used. */
     fun getCustomElementCallBaseUrlFlow(): Flow<String?>
 
+    /** Persists the Element Call background effect ID: none, blur, or image:<shipped-id>. */
+    suspend fun setBackgroundEffect(effect: String)
+
+    /** The selected video background effect; defaults to none. */
+    fun getBackgroundEffectFlow(): Flow<String>
+
     /**
      * @param theme the name of the theme to apply: light, dark, or follow the system.
      */

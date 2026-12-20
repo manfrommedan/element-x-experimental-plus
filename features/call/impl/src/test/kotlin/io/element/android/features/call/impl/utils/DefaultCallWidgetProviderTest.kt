@@ -154,9 +154,10 @@ class DefaultCallWidgetProviderTest {
             "https://appassets.androidplatform.net/element-call-plus/index.html",
         ).inOrder()
         assertThat(upstream.phoneStyleEnabled).isFalse()
-        assertThat(upstream.url).isEqualTo("url")
+        assertThat(upstream.url).isEqualTo("url#?backgroundEffect=none")
         assertThat(fork.phoneStyleEnabled).isTrue()
         assertThat(fork.url).contains("phoneVoiceLayout=true")
+        assertThat(fork.url).contains("phoneVideoPipSwap=true")
     }
 
     @Test
@@ -182,7 +183,31 @@ class DefaultCallWidgetProviderTest {
             startVideoMuted = true,
         ).getOrThrow().url
         assertThat(url).contains("startVideoMuted=true")
+        assertThat(url).contains("phoneVideoPipSwap=true")
+        assertThat(url).doesNotContain("phoneVoiceLayout=true")
         assertThat(url).doesNotContain("callIntent=audio")
+    }
+
+    @Test
+    fun `getWidget - passes the selected background effect to Element Call`() = runTest {
+        val room = FakeJoinedRoom(
+            generateWidgetWebViewUrlResult = { _, _, _, _ -> Result.success("url") },
+            getWidgetDriverResult = { Result.success(FakeMatrixWidgetDriver()) },
+        )
+        val client = FakeMatrixClient().apply {
+            givenGetRoomResult(A_ROOM_ID, room)
+        }
+        val preferencesStore = InMemoryAppPreferencesStore().apply {
+            setBackgroundEffect("image:arc")
+        }
+        val provider = createProvider(
+            matrixClientProvider = FakeMatrixClientProvider { Result.success(client) },
+            appPreferencesStore = preferencesStore,
+        )
+
+        val url = provider.getWidget(A_SESSION_ID, A_ROOM_ID, false, "clientId", "languageTag", "theme").getOrThrow().url
+
+        assertThat(url).contains("backgroundEffect=image:arc")
     }
 
     private fun createProvider(

@@ -24,10 +24,12 @@ fun aAdvancedSettingsState(
     urlPreviewValue: UrlPreviewValue = UrlPreviewValue.DEFAULT,
     hideRedactedEvents: Boolean = false,
     mediaAutoDownloadOnWifiOnly: Boolean = false,
+    backgroundEffect: String = "none",
     eventSink: (AdvancedSettingsEvent) -> Unit = {},
 ) = AdvancedSettingsState(
     urlPreviewValue = urlPreviewValue,
     hideRedactedEvents = hideRedactedEvents,
     mediaAutoDownloadOnWifiOnly = mediaAutoDownloadOnWifiOnly,
+    backgroundEffect = backgroundEffect,
     eventSink = eventSink
 )

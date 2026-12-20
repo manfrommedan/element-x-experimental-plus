@@ -39,6 +39,10 @@ class AdvancedSettingsPresenter(
             appPreferencesStore.getUrlPreviewValueFlow()
         }.collectAsState(initial = UrlPreviewValue.DEFAULT)
 
+        val backgroundEffect by remember {
+            appPreferencesStore.getBackgroundEffectFlow()
+        }.collectAsState(initial = "none")
+
         fun handleEvent(event: AdvancedSettingsEvent) {
             when (event) {
                 is AdvancedSettingsEvent.SetUrlPreviewValue -> sessionCoroutineScope.launch {
@@ -50,6 +54,9 @@ class AdvancedSettingsPresenter(
                 is AdvancedSettingsEvent.SetMediaAutoDownloadOnWifiOnly -> sessionCoroutineScope.launch {
                     appPreferencesStore.setMediaAutoDownloadOnWifiOnly(event.value)
                 }
+                is AdvancedSettingsEvent.SetBackgroundEffect -> sessionCoroutineScope.launch {
+                    appPreferencesStore.setBackgroundEffect(event.value)
+                }
             }
         }
 
@@ -57,6 +64,7 @@ class AdvancedSettingsPresenter(
             urlPreviewValue = urlPreviewValue,
             hideRedactedEvents = hideRedactedEvents,
             mediaAutoDownloadOnWifiOnly = mediaAutoDownloadOnWifiOnly,
+            backgroundEffect = backgroundEffect,
             eventSink = ::handleEvent,
         )
     }

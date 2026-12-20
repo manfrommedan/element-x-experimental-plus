@@ -63,6 +63,7 @@ class InMemoryAppPreferencesStore(
     private val callRingtoneChannelVersion = MutableStateFlow(callRingtoneChannelVersion)
     private val callRingtoneDisplayName = MutableStateFlow(callRingtoneDisplayName)
     private val lastComposerMediaMode = MutableStateFlow(lastComposerMediaMode)
+    private val backgroundEffect = MutableStateFlow("none")
 
     override suspend fun setDeveloperModeEnabled(enabled: Boolean) {
         isDeveloperModeEnabled.value = enabled
@@ -86,6 +87,14 @@ class InMemoryAppPreferencesStore(
 
     override fun getCustomElementCallBaseUrlFlow(): Flow<String?> {
         return customElementCallBaseUrl
+    }
+
+    override suspend fun setBackgroundEffect(effect: String) {
+        backgroundEffect.value = effect
+    }
+
+    override fun getBackgroundEffectFlow(): Flow<String> {
+        return backgroundEffect
     }
 
     override suspend fun setTheme(theme: String) {

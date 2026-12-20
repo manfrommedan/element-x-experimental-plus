@@ -37,6 +37,11 @@
             android:taskAffinity="io.element.android.features.call" />
 
         <activity
+            android:name=".ui.VideoEffectsActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode"
+            android:exported="false" />
+
+        <activity
             android:name=".ui.IncomingCallActivity"
             android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode"
             android:excludeFromRecents="true"

@@ -13,5 +13,6 @@ data class AdvancedSettingsState(
     val urlPreviewValue: UrlPreviewValue,
     val hideRedactedEvents: Boolean,
     val mediaAutoDownloadOnWifiOnly: Boolean,
+    val backgroundEffect: String,
     val eventSink: (AdvancedSettingsEvent) -> Unit
 )

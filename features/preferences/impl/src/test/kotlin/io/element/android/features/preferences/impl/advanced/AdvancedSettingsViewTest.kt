@@ -67,6 +67,17 @@ class AdvancedSettingsViewTest : RobolectricTest() {
     }
 
     @Test
+    fun `clicking on video effects invokes the expected callback`() = runAndroidComposeUiTest {
+        ensureCalledOnce {
+            setAdvancedSettingsView(
+                state = aAdvancedSettingsState(),
+                onOpenVideoEffects = it,
+            )
+            clickOn(R.string.screen_advanced_settings_video_effects_title)
+        }
+    }
+
+    @Test
     fun `clicking on mxtr settings invokes the expected callback`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<AdvancedSettingsEvent>(expectEvents = false)
         ensureCalledOnce {
@@ -85,12 +96,14 @@ private fun AndroidComposeUiTest<ComponentActivity>.setAdvancedSettingsView(
     state: AdvancedSettingsState,
     onBackClick: () -> Unit = EnsureNeverCalled(),
     onOpenMxtrSettings: () -> Unit = EnsureNeverCalled(),
+    onOpenVideoEffects: () -> Unit = EnsureNeverCalled(),
 ) {
     setContent {
         AdvancedSettingsView(
             state = state,
             onBackClick = onBackClick,
             onOpenMxtrSettings = onOpenMxtrSettings,
+            onOpenVideoEffects = onOpenVideoEffects,
         )
     }
 }

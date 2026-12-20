@@ -13,10 +13,12 @@ import dev.zacsweers.metro.ContributesTo
 import io.element.android.features.call.impl.receivers.DeclineCallBroadcastReceiver
 import io.element.android.features.call.impl.ui.ElementCallActivity
 import io.element.android.features.call.impl.ui.IncomingCallActivity
+import io.element.android.features.call.impl.ui.VideoEffectsActivity
 
 @ContributesTo(AppScope::class)
 interface CallBindings {
     fun inject(callActivity: ElementCallActivity)
     fun inject(callActivity: IncomingCallActivity)
+    fun inject(videoEffectsActivity: VideoEffectsActivity)
     fun inject(declineCallBroadcastReceiver: DeclineCallBroadcastReceiver)
 }

@@ -32,6 +32,7 @@ private const val PHONE_STYLE_WIDGET_BASE_URL = "https://appassets.androidplatfo
 internal fun phoneStyleUrlParams(phoneStyleEnabled: Boolean, isAudioCall: Boolean): List<String> = buildList {
     if (!phoneStyleEnabled) return@buildList
     add("skipLobby=true")
+    add("phoneVideoPipSwap=true")
     if (isAudioCall) {
         add("phoneVoiceLayout=true")
         add("waitForCallPickup=true")
@@ -105,7 +106,9 @@ class DefaultCallWidgetProvider(
             theme = effectiveTheme,
         ).getOrThrow()
 
+        val backgroundEffect = appPreferencesStore.getBackgroundEffectFlow().firstOrNull() ?: "none"
         val urlParams = buildList {
+            add("backgroundEffect=$backgroundEffect")
             addAll(phoneStyleUrlParams(phoneStyleEnabled, isAudioCall))
             if (phoneStyleEnabled && startVideoMuted && !isAudioCall) {
                 // Answer a video call with the camera initially off without

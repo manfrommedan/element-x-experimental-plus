@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.map
 
 private val developerModeKey = booleanPreferencesKey("developerMode")
 private val customElementCallBaseUrlKey = stringPreferencesKey("elementCallBaseUrl")
+private val backgroundEffectKey = stringPreferencesKey("backgroundEffect")
 private val themeKey = stringPreferencesKey("theme")
 private val messageTextSizeKey = intPreferencesKey("messageTextSize")
 private val hideInviteAvatarsKey = booleanPreferencesKey("hideInviteAvatars")
@@ -92,6 +93,14 @@ class DefaultAppPreferencesStore(
         return store.data.map { prefs ->
             prefs[customElementCallBaseUrlKey]
         }
+    }
+
+    override suspend fun setBackgroundEffect(effect: String) {
+        store.edit { prefs -> prefs[backgroundEffectKey] = effect }
+    }
+
+    override fun getBackgroundEffectFlow(): Flow<String> {
+        return store.data.map { prefs -> prefs[backgroundEffectKey] ?: "none" }
     }
 
     override suspend fun setTheme(theme: String) {

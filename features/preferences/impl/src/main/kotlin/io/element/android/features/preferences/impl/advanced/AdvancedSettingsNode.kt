@@ -15,6 +15,7 @@ import com.bumble.appyx.core.plugin.Plugin
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
+import io.element.android.features.call.api.VideoEffectsEntryPoint
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.di.SessionScope
 
@@ -24,6 +25,7 @@ class AdvancedSettingsNode(
     @Assisted buildContext: BuildContext,
     @Assisted plugins: List<Plugin>,
     private val presenter: AdvancedSettingsPresenter,
+    private val videoEffectsEntryPoint: VideoEffectsEntryPoint,
 ) : Node(buildContext, plugins = plugins) {
     interface Callback : Plugin {
         fun navigateToMxtrSettings()
@@ -39,6 +41,7 @@ class AdvancedSettingsNode(
             modifier = modifier,
             onBackClick = ::navigateUp,
             onOpenMxtrSettings = callback::navigateToMxtrSettings,
+            onOpenVideoEffects = videoEffectsEntryPoint::startVideoEffects,
         )
     }
 }

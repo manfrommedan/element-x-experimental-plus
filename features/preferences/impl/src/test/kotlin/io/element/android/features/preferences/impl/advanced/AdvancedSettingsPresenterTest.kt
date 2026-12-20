@@ -97,6 +97,24 @@ class AdvancedSettingsPresenterTest {
         }
     }
 
+    @Test
+    fun `present - setting background effect updates app preferences`() = runTest {
+        val appPreferencesStore = InMemoryAppPreferencesStore()
+        val presenter = createAdvancedSettingsPresenter(appPreferencesStore = appPreferencesStore)
+        moleculeFlow(RecompositionMode.Immediate) {
+            presenter.present()
+        }.test {
+            with(awaitItem()) {
+                assertThat(backgroundEffect).isEqualTo("none")
+                eventSink(AdvancedSettingsEvent.SetBackgroundEffect("image:arc"))
+            }
+            with(awaitItem()) {
+                assertThat(backgroundEffect).isEqualTo("image:arc")
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun CoroutineScope.createAdvancedSettingsPresenter(
         appPreferencesStore: AppPreferencesStore = InMemoryAppPreferencesStore(),
     ) = AdvancedSettingsPresenter(

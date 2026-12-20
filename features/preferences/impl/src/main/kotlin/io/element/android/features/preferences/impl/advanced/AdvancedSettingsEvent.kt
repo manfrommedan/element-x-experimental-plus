@@ -13,4 +13,5 @@ sealed interface AdvancedSettingsEvent {
     data class SetUrlPreviewValue(val value: UrlPreviewValue) : AdvancedSettingsEvent
     data class SetHideRedactedEvents(val value: Boolean) : AdvancedSettingsEvent
     data class SetMediaAutoDownloadOnWifiOnly(val value: Boolean) : AdvancedSettingsEvent
+    data class SetBackgroundEffect(val value: String) : AdvancedSettingsEvent
 }
