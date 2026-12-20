@@ -16,6 +16,8 @@ import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.setContent
@@ -29,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
+import androidx.webkit.WebViewAssetLoader
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
@@ -46,6 +49,10 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 private const val PREVIEW_BASE_URL = "https://appassets.androidplatform.net/element-call-plus/index.html"
+
+internal fun createElementCallAssetLoader(context: Context): WebViewAssetLoader = WebViewAssetLoader.Builder()
+    .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(context))
+    .build()
 
 class VideoEffectsActivity : AppCompatActivity() {
     @Inject lateinit var appPreferencesStore: AppPreferencesStore
@@ -72,7 +79,7 @@ class VideoEffectsActivity : AppCompatActivity() {
 
     companion object {
         fun createIntent(context: Context): Intent {
-            return Intent(context, VideoEffectsActivity::class.java)
+            return Intent(context, VideoEffectsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
 
@@ -119,6 +126,7 @@ class VideoEffectsActivity : AppCompatActivity() {
         settings.mediaPlaybackRequiresUserGesture = false
         settings.userAgentString = userAgentProvider.provide()
         addJavascriptInterface(BackgroundEffectBridge(), "androidVideoEffects")
+        val assetLoader = createElementCallAssetLoader(context)
         webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 val permissions = mapWebkitPermissions(request.resources)
@@ -142,6 +150,15 @@ class VideoEffectsActivity : AppCompatActivity() {
             }
         }
         webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(request.url)
+            }
+
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun shouldInterceptRequest(view: WebView, url: String): WebResourceResponse? {
+                return assetLoader.shouldInterceptRequest(Uri.parse(url))
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 view.evaluateJavascript(
                     "controls.onBackgroundEffectChanged = (effect) => { androidVideoEffects.onBackgroundEffectChanged(effect); };" +
