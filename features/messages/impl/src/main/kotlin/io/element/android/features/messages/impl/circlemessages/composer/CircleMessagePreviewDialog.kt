@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -31,6 +34,7 @@ import io.element.android.libraries.circlerecorder.api.CircleRecorderState
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Text
+import io.element.android.libraries.designsystem.theme.components.TextField
 import io.element.android.libraries.ui.strings.CommonStrings
 
 @Composable
@@ -51,6 +55,10 @@ internal fun CircleMessagePreviewDialog(
     }
     DisposableEffect(player) {
         onDispose { player.release() }
+    }
+    val captionState = rememberTextFieldState(caption)
+    LaunchedEffect(captionState, onCaptionChange) {
+        snapshotFlow { captionState.text.toString() }.collect(onCaptionChange)
     }
     AlertDialog(
         onDismissRequest = onDelete,
@@ -77,12 +85,11 @@ internal fun CircleMessagePreviewDialog(
                         },
                     )
                 }
-                OutlinedTextField(
-                    value = caption,
-                    onValueChange = onCaptionChange,
+                TextField(
+                    state = captionState,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(CommonStrings.action_add_caption)) },
-                    singleLine = true,
+                    label = stringResource(CommonStrings.action_add_caption),
+                    lineLimits = TextFieldLineLimits.SingleLine,
                 )
             }
         },

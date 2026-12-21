@@ -34,5 +34,9 @@ fun aCircleMessageComposerState(
     showAudioPermissionRationaleDialog = showAudioPermissionRationaleDialog,
     showSendFailureDialog = showSendFailureDialog,
     keepScreenOn = keepScreenOn,
+    recordingProgress = 0f,
+    remainingSeconds = 60,
+    pendingRecording = null,
+    caption = "",
     eventSink = {},
 )

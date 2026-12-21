@@ -5,12 +5,14 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
-package io.element.android.libraries.matrix.ui.media
+package io.element.android.libraries.matrixmedia.impl
 
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.MediaFile
 import io.element.android.libraries.matrix.api.media.MediaSource
+import io.element.android.libraries.matrix.api.core.ProgressCallback
+import io.element.android.libraries.matrixmedia.api.MediaRequestData
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -89,7 +91,7 @@ class CoilMediaFetcherTest {
         var contentCalls = 0
         var fileCalls = 0
 
-        override suspend fun loadMediaContent(source: MediaSource): Result<ByteArray> {
+        override suspend fun loadMediaContent(source: MediaSource, progressCallback: ProgressCallback?): Result<ByteArray> {
             contentCalls += 1
             return Result.success(ByteArray(0))
         }
@@ -104,6 +106,7 @@ class CoilMediaFetcherTest {
             mimeType: String?,
             filename: String?,
             useCache: Boolean,
+            progressCallback: ProgressCallback?,
         ): Result<MediaFile> {
             fileCalls += 1
             return Result.failure(IllegalStateException("not used"))

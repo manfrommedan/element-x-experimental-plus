@@ -15,7 +15,7 @@ import io.element.android.libraries.matrix.api.core.SessionId
 
 data class ShareState(
     val shareAction: AsyncAction<ShareResult>,
-    val pendingMultiRoomCaption: PendingMultiRoomCaption? = null,
+    val pendingMultiRoomCaption: PendingMultiRoomCaption?,
     val eventSink: (ShareEvent) -> Unit,
 )
 

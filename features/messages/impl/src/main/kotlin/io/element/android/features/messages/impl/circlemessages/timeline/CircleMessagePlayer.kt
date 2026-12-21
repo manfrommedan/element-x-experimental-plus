@@ -51,7 +51,7 @@ interface CircleMessagePlayer {
         val currentPositionMs: Long,
         val durationMs: Long?,
         val lastFrame: Bitmap?,
-        val savedPlayback: Map<String, SavedPlayback> = emptyMap(),
+        val savedPlayback: Map<String, SavedPlayback>,
     )
 
     val state: StateFlow<State>
@@ -158,6 +158,7 @@ class DefaultCircleMessagePlayer(
             currentPositionMs = 0,
             durationMs = null,
             lastFrame = null,
+            savedPlayback = emptyMap(),
         )
     )
     override val state: StateFlow<CircleMessagePlayer.State> = _state

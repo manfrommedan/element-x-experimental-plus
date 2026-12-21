@@ -34,6 +34,7 @@ private fun aShareState(
     eventSink: (ShareEvent) -> Unit = {}
 ) = ShareState(
     shareAction = shareAction,
+    pendingMultiRoomCaption = null,
     eventSink = eventSink
 )
 
