@@ -398,6 +398,30 @@ class WebViewAudioManagerTest {
     }
 
     @Test
+    @Config(sdk = [Build.VERSION_CODES.S])
+    @Suppress("DEPRECATION")
+    fun `Android 12 bluetooth uses the legacy SCO route`() = runTest {
+        val headset = bluetooth()
+        val speaker = loudspeaker()
+        shadowOf(audioManager).setOutputDevices(listOf(headset, speaker))
+        useDevices(headset, speaker)
+        val manager = newManager(this, isAudioOnlyCall = true)
+        manager.onCallStarted()
+
+        manager.simulateWebViewDevicePick(headset.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_IN_COMMUNICATION)
+        context.sendBroadcast(
+            Intent(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+                .putExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertThat(audioManager.isBluetoothScoOn).isTrue()
+        manager.onCallStopped()
+    }
+
+    @Test
     @Suppress("DEPRECATION")
     fun `Android 13 bluetooth uses communication devices without legacy SCO`() = runTest {
         val headset = bluetooth()

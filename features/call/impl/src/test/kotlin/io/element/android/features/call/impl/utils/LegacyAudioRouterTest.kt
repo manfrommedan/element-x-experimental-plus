@@ -239,6 +239,36 @@ class LegacyAudioRouterTest {
         verify(exactly = 0) { audioManager.isBluetoothScoOn = true }
     }
 
+    @Test
+    fun `late connecting event does not cancel a new delayed request`() = runTest {
+        val router = createRouter()
+        val headset = audioDevice(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+        router.select(headset)
+        advanceUntilIdle()
+        router.select(audioDevice(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER))
+        router.select(headset)
+
+        router.onScoAudioStateChanged(AudioManager.SCO_AUDIO_STATE_CONNECTING)
+        advanceUntilIdle()
+
+        verify(exactly = 2) { audioManager.startBluetoothSco() }
+    }
+
+    @Test
+    fun `selected Bluetooth reconnects after an SCO disconnect`() = runTest {
+        val router = createRouter()
+        router.select(audioDevice(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
+        advanceUntilIdle()
+        router.onScoAudioStateChanged(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+
+        router.onScoAudioStateChanged(AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+        advanceUntilIdle()
+        router.onScoAudioStateChanged(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+
+        verify(exactly = 2) { audioManager.startBluetoothSco() }
+        verify(exactly = 2) { audioManager.isBluetoothScoOn = true }
+    }
+
     private fun TestScope.createRouter() = LegacyAudioRouter(audioManager, this)
 
     private fun audioDevice(type: Int): AudioDeviceInfo = mockk {
