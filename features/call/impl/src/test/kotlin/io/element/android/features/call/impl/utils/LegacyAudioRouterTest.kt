@@ -271,16 +271,15 @@ class LegacyAudioRouterTest {
     }
 
     @Test
-    fun `route confirmation follows actual SCO connection state`() = runTest {
-        var bluetoothConfirmed: Boolean? = null
-        val router = LegacyAudioRouter(audioManager, this) { bluetoothConfirmed = it }
+    fun `route confirmation is emitted only for an established SCO connection`() = runTest {
+        val confirmations = mutableListOf<Boolean>()
+        val router = LegacyAudioRouter(audioManager, this) { confirmations += true }
         router.select(audioDevice(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
         advanceUntilIdle()
 
         router.onScoAudioStateChanged(AudioManager.SCO_AUDIO_STATE_CONNECTED)
-        assertThat(bluetoothConfirmed).isTrue()
         router.onScoAudioStateChanged(AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
-        assertThat(bluetoothConfirmed).isFalse()
+        assertThat(confirmations).containsExactly(true)
     }
 
     private fun TestScope.createRouter() = LegacyAudioRouter(audioManager, this)

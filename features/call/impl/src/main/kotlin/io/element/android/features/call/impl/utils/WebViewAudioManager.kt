@@ -112,16 +112,10 @@ internal class WebViewAudioManager(
 
     private val audioManager = webView.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val legacyAudioRouter by lazy {
-        LegacyAudioRouter(audioManager, coroutineScope) { bluetoothConnected ->
+        LegacyAudioRouter(audioManager, coroutineScope) {
             coroutineScope.launch(Dispatchers.Main) {
-                val selected = previousSelectedDevice
-                val effectiveDevice = if (bluetoothConnected) {
-                    selected?.takeIf { isBluetoothHeadset(it.type) }
-                } else {
-                    selected?.takeIf { !isBluetoothHeadset(it.type) }
-                        ?: listAudioDevices().firstOrNull { !isBluetoothHeadset(it.type) }
-                }
-                reportEffectiveRoute(effectiveDevice?.id?.toString())
+                val bluetoothDevice = previousSelectedDevice?.takeIf { isBluetoothHeadset(it.type) }
+                reportEffectiveRoute(bluetoothDevice?.id?.toString())
             }
         }
     }
@@ -682,7 +676,9 @@ internal class WebViewAudioManager(
                         return false
                     }
                 }
-                reportEffectiveRoute(communicationDevice?.id?.toString())
+                if (communicationDevice?.id == device.id) {
+                    reportEffectiveRoute(device.id.toString())
+                }
             } else {
                 runCatchingExceptions {
                     clearCommunicationDevice()
@@ -707,9 +703,6 @@ internal class WebViewAudioManager(
         }
         setAudioEnabled(true)
         legacyAudioRouter.select(device)
-        if (device?.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-            reportEffectiveRoute(device?.id?.toString())
-        }
         return true
     }
 
