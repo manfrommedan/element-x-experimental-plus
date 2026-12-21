@@ -33,7 +33,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import timber.log.Timber
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.seconds
@@ -84,6 +83,7 @@ internal class WebViewAudioManager(
     private val wantedDeviceTypes: List<Int> = if (isAudioOnlyCall) {
         listOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET,
             AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_USB_ACCESSORY,
@@ -95,6 +95,7 @@ internal class WebViewAudioManager(
     } else {
         listOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET,
             AudioDeviceInfo.TYPE_USB_DEVICE,
             AudioDeviceInfo.TYPE_USB_ACCESSORY,
@@ -168,12 +169,16 @@ internal class WebViewAudioManager(
      * on the loudspeaker with nothing to say otherwise.
      */
     private fun reportEffectiveRoute(deviceId: String?, debounce: Boolean = false) {
-        if (deviceId == null || !isInCallMode.get()) return
+        if (!isInCallMode.get()) return
         val newJob = coroutineScope.launch(Dispatchers.Main) {
             if (debounce) delay(ROUTE_REPORT_DEBOUNCE_MS)
             if (!isInCallMode.get()) return@launch
-            Timber.d("Audio: reporting effective route $deviceId to Element Call")
-            webView.evaluateJavascript("controls.setAudioDevice(\"$deviceId\");", null)
+            if (!playbackRoutingReady) {
+                setAvailableAudioDevices()
+            } else if (deviceId != null) {
+                Timber.d("Audio: reporting effective route $deviceId to Element Call")
+                webView.evaluateJavascript("controls.setAudioDevice(\"$deviceId\");", null)
+            }
         }
         routeReportJob.getAndSet(newJob)?.cancel()
     }
@@ -186,7 +191,7 @@ internal class WebViewAudioManager(
             if (!isInCallMode.get()) return
             val addedOutputs = addedDevices.orEmpty().filter { it.isSink }
             addedOutputs.forEach { disconnectedOutputIds.remove(it.id) }
-            val validNewDevices = addedOutputs.filter { it.type in wantedDeviceTypes }
+            val validNewDevices = addedOutputs.filter { it.type in wantedDeviceTypes && supportsDevice(it) }
             if (validNewDevices.isEmpty()) return
 
             // We need to calculate the available devices ourselves, since calling `listAudioDevices` will return an outdated list
@@ -217,7 +222,7 @@ internal class WebViewAudioManager(
      */
     private var pinnedRingRoute: AudioDeviceInfo? = null
 
-    private var hasRegisteredCallbacks = false
+    private var playbackRoutingReady = false
     private val playbackSetupJob = AtomicReference<Job?>(null)
 
     /** Held for the duration of the call so other apps don't yank our stream. Only set on API 26+. */
@@ -264,6 +269,11 @@ internal class WebViewAudioManager(
         claimVoipAudioFocus()
         ensureCallVolumeIsAudible()
         setWebViewAndroidNativeBridge()
+        setAvailableAudioDevices()
+        audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audioManager.addOnCommunicationDeviceChangedListener(webView.context.mainExecutor, commsDeviceChangedListener)
+        }
     }
 
     /** AUDIOFOCUS_GAIN_TRANSIENT so background music auto-resumes after hangup. */
@@ -344,9 +354,6 @@ internal class WebViewAudioManager(
             proximitySensorWakeLock?.release()
         }
 
-        // The ringback and any route we pinned for it must go before the callbacks check: a
-        // call dropped while still ringing never registered them, and returning here used to
-        // leave the tone ringing and the pin in place.
         routeReportJob.getAndSet(null)?.cancel()
         playbackSetupJob.getAndSet(null)?.cancel()
         disconnectedOutputIds.clear()
@@ -360,17 +367,13 @@ internal class WebViewAudioManager(
             audioManager.clearCommunicationDevice()
         }
         audioManager.mode = AudioManager.MODE_NORMAL
-        if (!hasRegisteredCallbacks) {
-            Timber.w("Audio: tried to disable webview in-call audio mode without registering callbacks")
-            return
-        }
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.removeOnCommunicationDeviceChangedListener(commsDeviceChangedListener)
         }
 
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
-        hasRegisteredCallbacks = false
+        playbackRoutingReady = false
+        previousSelectedDevice = null
     }
 
     /**
@@ -425,9 +428,10 @@ internal class WebViewAudioManager(
             if (previousSelectedDevice == null && pinnedRingRoute == null) {
                 listAudioDevices().firstOrNull()?.let { device ->
                     Timber.d("Audio: pinning route for ringback: ${deviceName(device.type, device.productName.toString())}")
-                    audioManager.selectAudioDevice(device)
-                    pinnedRingRoute = device
-                    targetRoute = device
+                    if (audioManager.selectAudioDevice(device)) {
+                        pinnedRingRoute = device
+                        targetRoute = device
+                    }
                 }
             }
             val newJob = coroutineScope.launch(Dispatchers.Main) {
@@ -483,8 +487,8 @@ internal class WebViewAudioManager(
             Timber.d("Audio: keeping route, Element Call picked a device by itself")
             return
         }
-        if (!force && pinned.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
-            Timber.d("Audio: keeping pinned Bluetooth SCO route across media startup")
+        if (!force && isBluetoothHeadset(pinned.type)) {
+            Timber.d("Audio: keeping pinned Bluetooth route across media startup")
             return
         }
         Timber.d("Audio: releasing ring route pin")
@@ -504,8 +508,7 @@ internal class WebViewAudioManager(
                     // A queued WebView selection can outlive the device. It is not a request
                     // to clear the route Android or the user has already switched to.
                     val device = listAudioDevices().find { it.id.toString() == selectedDeviceId } ?: return@launch
-                    previousSelectedDevice = device
-                    audioManager.selectAudioDevice(device)
+                    if (audioManager.selectAudioDevice(device)) previousSelectedDevice = device
                 }
             },
             onRingingChanged = { ringing ->
@@ -516,28 +519,14 @@ internal class WebViewAudioManager(
             },
             onAudioPlaybackStarted = {
                 val job = coroutineScope.launch(Dispatchers.Main) {
-                    if (!isInCallMode.get() || hasRegisteredCallbacks) return@launch
-                    // The ring is over once the first media plays, so it is time to hand the
-                    // route back: WebRTC takes the communication device for itself right here,
-                    // and on MIUI two owners fight each other until the mic goes silent.
+                    if (!isInCallMode.get() || playbackRoutingReady) return@launch
                     releasePinnedRingRoute()
 
-                    // Even with the callback, it seems like starting the audio takes a bit on the webview side,
-                    // so we add an extra delay here to make sure it's ready
+                    // Preserve the host's settling window before automatic selection, not before showing the picker.
                     delay(2.seconds)
-                    if (!isInCallMode.get() || hasRegisteredCallbacks) return@launch
-
-                    // Calling this ahead of time makes the default audio device to not use the right audio stream
+                    if (!isInCallMode.get() || playbackRoutingReady) return@launch
+                    playbackRoutingReady = true
                     setAvailableAudioDevices()
-
-                    // Registering the audio devices changed callback will also set the default audio device
-                    audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
-
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        audioManager.addOnCommunicationDeviceChangedListener(Executors.newSingleThreadExecutor(), commsDeviceChangedListener)
-                    }
-
-                    hasRegisteredCallbacks = true
                 }
                 playbackSetupJob.getAndSet(job)?.cancel()
             },
@@ -552,8 +541,13 @@ internal class WebViewAudioManager(
      * It should be called with some delay after [registerWebViewDeviceSelectedCallback].
      */
     private fun setWebViewAndroidNativeBridge() {
-        Timber.d("Adding callback in controls.onAudioPlaybackStarted")
-        webView.evaluateJavascript("controls.onAudioPlaybackStarted = () => { androidNativeBridge.onTrackReady(); };", null)
+        // Older bundles only signal audio setup, which can include a local call tone.
+        webView.evaluateJavascript(
+            "(() => { const onTrackReady = () => androidNativeBridge.onTrackReady();" +
+                "if ('onRemoteAudioPlaybackStarted' in controls) { controls.onRemoteAudioPlaybackStarted = onTrackReady; }" +
+                "else { controls.onAudioPlaybackStarted = onTrackReady; } })();",
+            null,
+        )
         Timber.d("Adding callback in controls.onAudioDeviceSelect")
         webView.evaluateJavascript("controls.onAudioDeviceSelect = (id) => { androidNativeBridge.setAudioDevice(id); };", null)
         // Always register onRingingChanged: only Element Call's phoneVoiceLayout dialler calls it,
@@ -580,8 +574,11 @@ internal class WebViewAudioManager(
         } else {
             val rawAudioDevices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             rawAudioDevices.filter { it.type in wantedDeviceTypes && it.isSink }
-        }.filterNot { it.id in disconnectedOutputIds }.sortedWith(audioDeviceComparator)
+        }.filter { supportsDevice(it) && it.id !in disconnectedOutputIds }.sortedWith(audioDeviceComparator)
     }
+
+    private fun supportsDevice(device: AudioDeviceInfo): Boolean =
+        device.type != AudioDeviceInfo.TYPE_BLE_HEADSET || usesCommunicationDeviceApi
 
     /**
      * Sets the available audio devices in the WebView.
@@ -590,10 +587,22 @@ internal class WebViewAudioManager(
      */
     private fun setAvailableAudioDevices(
         devices: List<SerializableAudioDevice> = listAudioDevices().map(SerializableAudioDevice::fromAudioDeviceInfo),
+        rejectedDeviceId: String? = null,
     ) {
         Timber.d("Updating available audio devices")
         val deviceList = json.encodeToString(devices)
-        webView.evaluateJavascript("controls.setAvailableAudioDevices($deviceList);", {
+        val script = if (playbackRoutingReady) {
+            "controls.setAvailableAudioDevices($deviceList);"
+        } else {
+            // Before playback, show the picker without asking EC to choose a default route.
+            val activeDeviceId = if (usesCommunicationDeviceApi && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                audioManager.communicationDevice?.id?.toString()
+            } else {
+                null
+            }
+            "controls.setAudioDeviceSnapshot?.($deviceList, ${json.encodeToString(activeDeviceId)}, ${json.encodeToString(rejectedDeviceId)});"
+        }
+        webView.evaluateJavascript(script, {
             Timber.d("Audio: setAvailableAudioDevices result: $it")
         })
     }
@@ -603,7 +612,7 @@ internal class WebViewAudioManager(
      *
      * @param device The info of the audio device to select, or none to clear the selected device.
      */
-    private fun AudioManager.selectAudioDevice(device: AudioDeviceInfo?) {
+    private fun AudioManager.selectAudioDevice(device: AudioDeviceInfo?): Boolean {
         if (usesCommunicationDeviceApi) {
             if (device != null) {
                 if (communicationDevice?.id == device.id) {
@@ -619,9 +628,13 @@ internal class WebViewAudioManager(
                         // Don't mix legacy SCO flags with the communication-device API during a handover.
                         Timber.w("Audio: setCommunicationDevice refused ${device.id}")
                         val effectiveDevice = communicationDevice
-                        reportEffectiveRoute(effectiveDevice?.id?.toString())
+                        if (playbackRoutingReady) {
+                            reportEffectiveRoute(effectiveDevice?.id?.toString())
+                        } else {
+                            setAvailableAudioDevices(rejectedDeviceId = device.id.toString())
+                        }
                         updateProximityForDevice(effectiveDevice)
-                        return
+                        return false
                     }
                 }
             } else {
@@ -638,6 +651,7 @@ internal class WebViewAudioManager(
         }
 
         updateProximityForDevice(device)
+        return true
     }
 
     /**
@@ -743,7 +757,7 @@ private class AndroidWebViewAudioBridge(
 private fun deviceName(type: Int, name: String): String {
     // TODO maybe translate these?
     val typePart = when (type) {
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth"
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET -> "Bluetooth"
         AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB accessory"
         AudioDeviceInfo.TYPE_USB_DEVICE -> "USB device"
         AudioDeviceInfo.TYPE_USB_HEADSET -> "USB headset"
@@ -768,6 +782,9 @@ private fun isBuiltIn(type: Int): Boolean = when (type) {
     else -> false
 }
 
+private fun isBluetoothHeadset(type: Int): Boolean =
+    type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || type == AudioDeviceInfo.TYPE_BLE_HEADSET
+
 enum class InvalidAudioDeviceReason {
     BT_AUDIO_DEVICE_DISABLED,
 }
@@ -784,7 +801,7 @@ internal data class SerializableAudioDevice(
     // These have to be part of the constructor for the JSON serializer to pick them up
     val isEarpiece: Boolean = type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
     val isSpeaker: Boolean = type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
-    val isExternalHeadset: Boolean = type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+    val isExternalHeadset: Boolean = isBluetoothHeadset(type),
 ) {
     companion object {
         fun fromAudioDeviceInfo(audioDeviceInfo: AudioDeviceInfo): SerializableAudioDevice {

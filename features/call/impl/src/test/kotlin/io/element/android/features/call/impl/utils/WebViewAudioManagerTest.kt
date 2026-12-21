@@ -71,6 +71,41 @@ class WebViewAudioManagerTest {
     }
 
     @Test
+    fun `a BLE headset is reported as a headset and preferred over built in outputs`() = runTest {
+        val headset = aDeviceInfo(id = 4, type = AudioDeviceInfo.TYPE_BLE_HEADSET, name = "BLE headset")
+        val webView = WebView(context)
+        useDevices(loudspeaker(), earpiece(), headset)
+        val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
+        manager.onCallStarted()
+
+        assertThat(SerializableAudioDevice.fromAudioDeviceInfo(headset).isExternalHeadset).isTrue()
+        manager.simulateRinging(true)
+        mainDispatcher.scheduler.advanceUntilIdle()
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(headset.id)
+        manager.onCallStopped()
+    }
+
+    @Test
+    fun `outputs are sent to the picker before remote audio starts`() = runTest {
+        val speaker = loudspeaker()
+        val handset = earpiece()
+        useDevices(handset, speaker)
+        val webView = WebView(context)
+        val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
+        manager.onCallStarted()
+
+        assertThat(shadowOf(webView).lastEvaluatedJavascript).startsWith("controls.setAudioDeviceSnapshot?.(")
+        assertThat(shadowOf(webView).lastEvaluatedJavascript).contains("\"id\":\"${speaker.id}\"")
+        assertThat(shadowOf(webView).lastEvaluatedJavascript).contains("\"id\":\"${handset.id}\"")
+
+        manager.simulateWebViewDevicePick(speaker.id)
+        manager.simulateRinging(true)
+        mainDispatcher.scheduler.advanceUntilIdle()
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(speaker.id)
+        manager.onCallStopped()
+    }
+
+    @Test
     fun `ring pin never overrides a device picked from the webview`() = runTest {
         useDevices(earpiece(), loudspeaker())
         val manager = newManager(this, isAudioOnlyCall = true)
@@ -132,6 +167,7 @@ class WebViewAudioManagerTest {
         val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
         manager.onCallStarted()
         manager.simulateWebViewDevicePick(speaker.id)
+        manager.simulatePlaybackStarted()
         mainDispatcher.scheduler.advanceUntilIdle()
 
         val deviceShadow = shadowOf(audioManager)
@@ -143,6 +179,29 @@ class WebViewAudioManagerTest {
             assertThat(audioManager.communicationDevice?.id).isEqualTo(speaker.id)
             assertThat(audioManager.isBluetoothScoOn).isFalse()
             assertThat(shadowOf(webView).lastEvaluatedJavascript).isEqualTo("controls.setAudioDevice(\"${speaker.id}\");")
+        } finally {
+            deviceShadow.lockCommunicationDevice(false)
+            manager.onCallStopped()
+        }
+    }
+
+    @Test
+    fun `a rejected route during ringing is reported with the confirmed route`() = runTest {
+        val speaker = loudspeaker()
+        val headset = bluetooth()
+        useDevices(speaker, headset)
+        val webView = WebView(context)
+        val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
+        manager.onCallStarted()
+        manager.simulateWebViewDevicePick(speaker.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        val deviceShadow = shadowOf(audioManager)
+        deviceShadow.lockCommunicationDevice(true)
+        try {
+            manager.simulateWebViewDevicePick(headset.id)
+            mainDispatcher.scheduler.advanceUntilIdle()
+            assertThat(shadowOf(webView).lastEvaluatedJavascript).endsWith(", \"${speaker.id}\", \"${headset.id}\");")
         } finally {
             deviceShadow.lockCommunicationDevice(false)
             manager.onCallStopped()
