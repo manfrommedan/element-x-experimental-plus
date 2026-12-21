@@ -397,6 +397,23 @@ class WebViewAudioManagerTest {
         manager.onCallStopped()
     }
 
+    @Test
+    @Suppress("DEPRECATION")
+    fun `Android 13 bluetooth uses communication devices without legacy SCO`() = runTest {
+        val headset = bluetooth()
+        useDevices(headset, loudspeaker())
+        val manager = newManager(this, isAudioOnlyCall = true)
+        manager.onCallStarted()
+
+        manager.simulateWebViewDevicePick(headset.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(headset.id)
+        assertThat(audioManager.isBluetoothScoOn).isFalse()
+        assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_IN_COMMUNICATION)
+        manager.onCallStopped()
+    }
+
     private fun newManager(scope: CoroutineScope, isAudioOnlyCall: Boolean, webView: WebView = WebView(context)): WebViewAudioManager {
         return WebViewAudioManager(
             webView = webView,

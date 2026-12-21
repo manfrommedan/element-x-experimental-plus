@@ -111,13 +111,15 @@ internal class WebViewAudioManager(
     }
 
     private val audioManager = webView.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val legacyAudioRouter = LegacyAudioRouter(audioManager, coroutineScope)
+    private val legacyAudioRouter by lazy { LegacyAudioRouter(audioManager, coroutineScope) }
     @Suppress("DEPRECATION")
-    private val legacyScoReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) return
-            val state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
-            legacyAudioRouter.onScoAudioStateChanged(state)
+    private val legacyScoReceiver by lazy {
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) return
+                val state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+                legacyAudioRouter.onScoAudioStateChanged(state)
+            }
         }
     }
     private var isLegacyScoReceiverRegistered = false
