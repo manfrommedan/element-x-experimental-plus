@@ -28,7 +28,7 @@ cp -R dist/. embedded/android/lib/src/main/assets/element-call-plus/
 # 3. Set the fork AAR module's Android namespace to io.element.android.call.embedded.plus, then build
 #    EC_VERSION is a cosmetic label only (flatDir resolves the AAR by file name,
 #    not version). Keep it on the upstream Element Call base tag this fork
-#    tracks. The shipped web assets are built from f33fcc2c6 on top of
+#    tracks. The shipped web assets are built from 4e2fbfa6b on top of
 #    upstream origin/main (e45b73157 / v0.30.0-rc.1), with the fork's phone-voice
 #    UI, .well-known SFU discovery, Android audio route fixes, mobile video
 #    effects, and the off-call preview for built-in and uploaded backgrounds.
