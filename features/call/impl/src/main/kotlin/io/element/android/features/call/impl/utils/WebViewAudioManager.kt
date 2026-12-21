@@ -8,7 +8,10 @@
 
 package io.element.android.features.call.impl.utils
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -66,12 +69,6 @@ internal class WebViewAudioManager(
     }
 
     /**
-     * Whether to disable bluetooth audio devices. This must be done on Android versions lower than Android 12,
-     * since the WebView approach breaks when using the legacy Bluetooth audio APIs.
-     */
-    private val disableBluetoothAudioDevices = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-
-    /**
      * This flag indicates whether the WebView audio is enabled or not. By default, it is enabled.
      */
     private val isWebViewAudioEnabled = AtomicBoolean(true)
@@ -114,6 +111,16 @@ internal class WebViewAudioManager(
     }
 
     private val audioManager = webView.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val legacyAudioRouter = LegacyAudioRouter(audioManager, coroutineScope)
+    @Suppress("DEPRECATION")
+    private val legacyScoReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) return
+            val state = intent.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+            legacyAudioRouter.onScoAudioStateChanged(state)
+        }
+    }
+    private var isLegacyScoReceiverRegistered = false
 
     /**
      * This wake lock is used to turn off the screen when the proximity sensor is triggered during a call,
@@ -237,7 +244,7 @@ internal class WebViewAudioManager(
     override val isInCallMode = AtomicBoolean(false)
 
     init {
-        Timber.d("Audio: WebViewAudioManager init - isAudioOnlyCall=$isAudioOnlyCall, BT-disabled=$disableBluetoothAudioDevices")
+        Timber.d("Audio: WebViewAudioManager init - isAudioOnlyCall=$isAudioOnlyCall")
         // Apparently, registering the javascript interface takes a while, so registering and immediately using it doesn't work
         // We register it ahead of time to avoid this issue
         registerWebViewDeviceSelectedCallback()
@@ -248,6 +255,7 @@ internal class WebViewAudioManager(
      *
      * It'll set the audio mode to [AudioManager.MODE_IN_COMMUNICATION] if possible, register the audio device callback and set the available audio devices.
      */
+    @Suppress("DEPRECATION")
     override fun onCallStarted() {
         if (!isInCallMode.compareAndSet(false, true)) {
             Timber.w("Audio: tried to enable webview in-call audio mode while already in it")
@@ -271,6 +279,7 @@ internal class WebViewAudioManager(
         setWebViewAndroidNativeBridge()
         setAvailableAudioDevices()
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
+        registerLegacyScoReceiver()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.addOnCommunicationDeviceChangedListener(webView.context.mainExecutor, commsDeviceChangedListener)
         }
@@ -363,10 +372,13 @@ internal class WebViewAudioManager(
 
         abandonVoipAudioFocus()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (usesCommunicationDeviceApi) {
             audioManager.clearCommunicationDevice()
+            audioManager.mode = AudioManager.MODE_NORMAL
+        } else {
+            legacyAudioRouter.stop()
         }
-        audioManager.mode = AudioManager.MODE_NORMAL
+        unregisterLegacyScoReceiver()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.removeOnCommunicationDeviceChangedListener(commsDeviceChangedListener)
         }
@@ -374,6 +386,28 @@ internal class WebViewAudioManager(
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         playbackRoutingReady = false
         previousSelectedDevice = null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun registerLegacyScoReceiver(): Boolean {
+        if (usesCommunicationDeviceApi || isLegacyScoReceiverRegistered) return true
+        return runCatchingExceptions {
+            webView.context.registerReceiver(legacyScoReceiver, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED))
+        }.onSuccess {
+            isLegacyScoReceiverRegistered = true
+        }.onFailure {
+            Timber.w(it, "Audio: failed to register Bluetooth SCO receiver")
+        }.isSuccess
+    }
+
+    private fun unregisterLegacyScoReceiver() {
+        if (!isLegacyScoReceiverRegistered) return
+        isLegacyScoReceiverRegistered = false
+        runCatchingExceptions {
+            webView.context.unregisterReceiver(legacyScoReceiver)
+        }.onFailure {
+            Timber.w(it, "Audio: failed to unregister Bluetooth SCO receiver")
+        }
     }
 
     /**
@@ -645,7 +679,7 @@ internal class WebViewAudioManager(
                 }
             }
         } else {
-            selectAudioDeviceLegacy(device)
+            if (!selectAudioDeviceLegacy(device)) return false
             // Legacy flags request a route but do not confirm where WebRTC is playing.
             // Do not send the request back as a platform route event.
         }
@@ -654,28 +688,14 @@ internal class WebViewAudioManager(
         return true
     }
 
-    /**
-     * Routes audio the pre-[Build.VERSION_CODES.S] way, by toggling the speakerphone and SCO flags.
-     *
-     * This is the only path we use while the audio mode is [AudioManager.MODE_NORMAL], because the
-     * communication-device API is a no-op outside of communication mode.
-     */
-    @Suppress("DEPRECATION")
-    private fun AudioManager.selectAudioDeviceLegacy(device: AudioDeviceInfo?) {
-        if (device != null) {
-            if (device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && disableBluetoothAudioDevices) {
-                Timber.w("Bluetooth audio devices are disabled on this Android version")
-                setAudioEnabled(false)
-                onInvalidAudioDeviceAdded(InvalidAudioDeviceReason.BT_AUDIO_DEVICE_DISABLED)
-                return
-            }
-            setAudioEnabled(true)
-            isSpeakerphoneOn = device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-            isBluetoothScoOn = device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
-        } else {
-            isSpeakerphoneOn = false
-            isBluetoothScoOn = false
+    private fun AudioManager.selectAudioDeviceLegacy(device: AudioDeviceInfo?): Boolean {
+        if (device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO && !registerLegacyScoReceiver()) {
+            setAvailableAudioDevices(rejectedDeviceId = device.id.toString())
+            return false
         }
+        setAudioEnabled(true)
+        legacyAudioRouter.select(device)
+        return true
     }
 
     /** Holds the proximity wake lock only on the earpiece route. */

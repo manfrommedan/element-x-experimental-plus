@@ -9,7 +9,11 @@
 
 package io.element.android.features.call.impl.utils
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -330,6 +334,67 @@ class WebViewAudioManagerTest {
         mainDispatcher.scheduler.advanceUntilIdle()
 
         assertThat(shadowOf(webView).lastEvaluatedJavascript).isEqualTo(lastScript)
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.P])
+    @Suppress("DEPRECATION")
+    fun `Android 9 bluetooth selection waits for SCO connection without showing unsupported error`() = runTest {
+        val headset = bluetooth()
+        val speaker = loudspeaker()
+        shadowOf(audioManager).setOutputDevices(listOf(headset, speaker))
+        var invalidDeviceReported = false
+        val webView = WebView(context)
+        val manager = WebViewAudioManager(
+            webView = webView,
+            coroutineScope = this,
+            onInvalidAudioDeviceAdded = { invalidDeviceReported = true },
+            isAudioOnlyCall = true,
+        )
+        manager.onCallStarted()
+
+        manager.simulateWebViewDevicePick(headset.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_IN_COMMUNICATION)
+        assertThat(audioManager.isBluetoothScoOn).isFalse()
+        assertThat(invalidDeviceReported).isFalse()
+
+        context.sendBroadcast(
+            Intent(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
+                .putExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertThat(audioManager.isBluetoothScoOn).isTrue()
+        manager.onCallStopped()
+        assertThat(audioManager.isBluetoothScoOn).isFalse()
+        assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_NORMAL)
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.P])
+    @Suppress("DEPRECATION")
+    fun `Android 9 rejects Bluetooth selection when SCO receiver cannot be registered`() = runTest {
+        val headset = bluetooth()
+        val speaker = loudspeaker()
+        shadowOf(audioManager).setOutputDevices(listOf(headset, speaker))
+        val rejectingContext = object : ContextWrapper(context) {
+            override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?): Intent? {
+                throw SecurityException("Receiver registration refused")
+            }
+        }
+        val webView = WebView(rejectingContext)
+        val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
+        manager.onCallStarted()
+
+        manager.simulateWebViewDevicePick(headset.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(audioManager.isBluetoothScoOn).isFalse()
+        assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_NORMAL)
+        assertThat(shadowOf(webView).lastEvaluatedJavascript).endsWith(", \"${headset.id}\");")
+        manager.onCallStopped()
     }
 
     private fun newManager(scope: CoroutineScope, isAudioOnlyCall: Boolean, webView: WebView = WebView(context)): WebViewAudioManager {
