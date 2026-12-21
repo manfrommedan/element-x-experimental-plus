@@ -111,7 +111,20 @@ internal class WebViewAudioManager(
     }
 
     private val audioManager = webView.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val legacyAudioRouter by lazy { LegacyAudioRouter(audioManager, coroutineScope) }
+    private val legacyAudioRouter by lazy {
+        LegacyAudioRouter(audioManager, coroutineScope) { bluetoothConnected ->
+            coroutineScope.launch(Dispatchers.Main) {
+                val selected = previousSelectedDevice
+                val effectiveDevice = if (bluetoothConnected) {
+                    selected?.takeIf { isBluetoothHeadset(it.type) }
+                } else {
+                    selected?.takeIf { !isBluetoothHeadset(it.type) }
+                        ?: listAudioDevices().firstOrNull { !isBluetoothHeadset(it.type) }
+                }
+                reportEffectiveRoute(effectiveDevice?.id?.toString())
+            }
+        }
+    }
     @Suppress("DEPRECATION")
     private val legacyScoReceiver by lazy {
         object : BroadcastReceiver() {
@@ -142,14 +155,10 @@ internal class WebViewAudioManager(
     /**
      * True when we route through [AudioManager.setCommunicationDevice] rather than the legacy flags.
      *
-     * Deliberately keyed to [Build.VERSION_CODES.TIRAMISU] and not to
-     * [Build.VERSION_CODES.S], where the API first appeared: the communication-device API only takes
-     * effect in [AudioManager.MODE_IN_COMMUNICATION], and [onCallStarted] keeps Android 12 in
-     * [AudioManager.MODE_NORMAL] because communication mode breaks device switching there. Selecting
-     * a device through an API that silently no-ops was why tapping the earpiece did nothing on
-     * Android 12 while the call stayed on the loudspeaker.
+     * Available since Android 12. The API requires [AudioManager.MODE_IN_COMMUNICATION];
+     * using it in [AudioManager.MODE_NORMAL] silently leaves the previous route active.
      */
-    private val usesCommunicationDeviceApi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    private val usesCommunicationDeviceApi = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     /**
      * This listener tracks the current communication device and updates the WebView when it changes.
@@ -266,9 +275,9 @@ internal class WebViewAudioManager(
 
         Timber.d("Audio: enabling webview in-call audio mode")
 
-        // MODE_IN_COMMUNICATION lets volume keys control the call volume; pre-Tiramisu
-        // breaks audio-device switching, so older releases fall back to MODE_NORMAL.
-        val targetMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        // Communication mode is required by setCommunicationDevice on Android 12+.
+        // Older releases use the legacy speakerphone and SCO flags instead.
+        val targetMode = if (usesCommunicationDeviceApi) {
             AudioManager.MODE_IN_COMMUNICATION
         } else {
             AudioManager.MODE_NORMAL
@@ -495,7 +504,7 @@ internal class WebViewAudioManager(
      * to apply so the first ringback pulse does not play on the previous route (loudspeaker).
      */
     private suspend fun awaitCommunicationDeviceRoute(target: AudioDeviceInfo) {
-        if (!usesCommunicationDeviceApi || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        if (!usesCommunicationDeviceApi) {
             delay(LEGACY_RINGBACK_SETTLE_MS)
             return
         }
@@ -631,7 +640,7 @@ internal class WebViewAudioManager(
             "controls.setAvailableAudioDevices($deviceList);"
         } else {
             // Before playback, show the picker without asking EC to choose a default route.
-            val activeDeviceId = if (usesCommunicationDeviceApi && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val activeDeviceId = if (usesCommunicationDeviceApi) {
                 audioManager.communicationDevice?.id?.toString()
             } else {
                 null
@@ -673,6 +682,7 @@ internal class WebViewAudioManager(
                         return false
                     }
                 }
+                reportEffectiveRoute(communicationDevice?.id?.toString())
             } else {
                 runCatchingExceptions {
                     clearCommunicationDevice()
@@ -697,6 +707,9 @@ internal class WebViewAudioManager(
         }
         setAudioEnabled(true)
         legacyAudioRouter.select(device)
+        if (device?.type != AudioDeviceInfo.TYPE_BLUETOOTH_SCO) {
+            reportEffectiveRoute(device?.id?.toString())
+        }
         return true
     }
 

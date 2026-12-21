@@ -144,20 +144,21 @@ class WebViewAudioManagerTest {
     @Test
     @Config(sdk = [Build.VERSION_CODES.S])
     @Suppress("DEPRECATION")
-    fun `Android 12 speaker selection does not report the requested id as a confirmed route`() = runTest {
+    fun `Android 12 speaker selection reports the confirmed communication device`() = runTest {
         val speaker = loudspeaker()
         useDevices(speaker)
         val webView = WebView(context)
         val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
         manager.onCallStarted()
-        val lastScript = shadowOf(webView).lastEvaluatedJavascript
+        manager.simulatePlaybackStarted()
+        mainDispatcher.scheduler.advanceUntilIdle()
 
         manager.simulateWebViewDevicePick(speaker.id)
         mainDispatcher.scheduler.advanceUntilIdle()
 
-        assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_NORMAL)
-        assertThat(audioManager.isSpeakerphoneOn).isTrue()
-        assertThat(shadowOf(webView).lastEvaluatedJavascript).isEqualTo(lastScript)
+        assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_IN_COMMUNICATION)
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(speaker.id)
+        assertThat(shadowOf(webView).lastEvaluatedJavascript).isEqualTo("controls.setAudioDevice(\"${speaker.id}\");")
         manager.onCallStopped()
     }
 
@@ -352,6 +353,8 @@ class WebViewAudioManagerTest {
             isAudioOnlyCall = true,
         )
         manager.onCallStarted()
+        manager.simulatePlaybackStarted()
+        mainDispatcher.scheduler.advanceUntilIdle()
 
         manager.simulateWebViewDevicePick(headset.id)
         mainDispatcher.scheduler.advanceUntilIdle()
@@ -367,6 +370,8 @@ class WebViewAudioManagerTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertThat(audioManager.isBluetoothScoOn).isTrue()
+        mainDispatcher.scheduler.advanceUntilIdle()
+        assertThat(shadowOf(webView).lastEvaluatedJavascript).isEqualTo("controls.setAudioDevice(\"${headset.id}\");")
         manager.onCallStopped()
         assertThat(audioManager.isBluetoothScoOn).isFalse()
         assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_NORMAL)
@@ -400,24 +405,33 @@ class WebViewAudioManagerTest {
     @Test
     @Config(sdk = [Build.VERSION_CODES.S])
     @Suppress("DEPRECATION")
-    fun `Android 12 bluetooth uses the legacy SCO route`() = runTest {
+    fun `Android 12 bluetooth uses communication devices without legacy SCO`() = runTest {
         val headset = bluetooth()
         val speaker = loudspeaker()
         shadowOf(audioManager).setOutputDevices(listOf(headset, speaker))
         useDevices(headset, speaker)
-        val manager = newManager(this, isAudioOnlyCall = true)
+        val webView = WebView(context)
+        val manager = newManager(this, isAudioOnlyCall = true, webView = webView)
         manager.onCallStarted()
+        manager.simulatePlaybackStarted()
+        mainDispatcher.scheduler.advanceUntilIdle()
 
         manager.simulateWebViewDevicePick(headset.id)
         mainDispatcher.scheduler.advanceUntilIdle()
 
         assertThat(audioManager.mode).isEqualTo(AudioManager.MODE_IN_COMMUNICATION)
-        context.sendBroadcast(
-            Intent(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED)
-                .putExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_CONNECTED)
-        )
-        shadowOf(Looper.getMainLooper()).idle()
-        assertThat(audioManager.isBluetoothScoOn).isTrue()
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(headset.id)
+        assertThat(audioManager.isBluetoothScoOn).isFalse()
+
+        manager.simulateWebViewDevicePick(speaker.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(speaker.id)
+
+        manager.simulateWebViewDevicePick(headset.id)
+        mainDispatcher.scheduler.advanceUntilIdle()
+        assertThat(audioManager.communicationDevice?.id).isEqualTo(headset.id)
+        assertThat(audioManager.isBluetoothScoOn).isFalse()
+        assertThat(shadowOf(webView).lastEvaluatedJavascript).isEqualTo("controls.setAudioDevice(\"${headset.id}\");")
         manager.onCallStopped()
     }
 

@@ -20,6 +20,7 @@ import timber.log.Timber
 internal class LegacyAudioRouter(
     private val audioManager: AudioManager,
     private val coroutineScope: CoroutineScope,
+    private val onBluetoothRouteChanged: (Boolean) -> Unit = {},
 ) {
     private enum class ScoState {
         DISCONNECTED,
@@ -82,6 +83,7 @@ internal class LegacyAudioRouter(
                 scoStartJob = null
                 scoState = ScoState.DISCONNECTED
                 audioManager.isBluetoothScoOn = false
+                onBluetoothRouteChanged(false)
                 stopOwnedScoConnection()
                 cleanupOnConnected = false
                 if (bluetoothRequested && connectionAttempts < MAX_CONNECTION_ATTEMPTS) {
@@ -121,6 +123,7 @@ internal class LegacyAudioRouter(
     private fun enableBluetoothRoute() {
         audioManager.isSpeakerphoneOn = false
         audioManager.isBluetoothScoOn = true
+        onBluetoothRouteChanged(true)
     }
 
     private fun disconnectBluetoothSco() {

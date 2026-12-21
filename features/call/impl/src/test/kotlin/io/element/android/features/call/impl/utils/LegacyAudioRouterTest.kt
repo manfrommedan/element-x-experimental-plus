@@ -9,6 +9,7 @@ package io.element.android.features.call.impl.utils
 
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -267,6 +268,19 @@ class LegacyAudioRouterTest {
 
         verify(exactly = 2) { audioManager.startBluetoothSco() }
         verify(exactly = 2) { audioManager.isBluetoothScoOn = true }
+    }
+
+    @Test
+    fun `route confirmation follows actual SCO connection state`() = runTest {
+        var bluetoothConfirmed: Boolean? = null
+        val router = LegacyAudioRouter(audioManager, this) { bluetoothConfirmed = it }
+        router.select(audioDevice(AudioDeviceInfo.TYPE_BLUETOOTH_SCO))
+        advanceUntilIdle()
+
+        router.onScoAudioStateChanged(AudioManager.SCO_AUDIO_STATE_CONNECTED)
+        assertThat(bluetoothConfirmed).isTrue()
+        router.onScoAudioStateChanged(AudioManager.SCO_AUDIO_STATE_DISCONNECTED)
+        assertThat(bluetoothConfirmed).isFalse()
     }
 
     private fun TestScope.createRouter() = LegacyAudioRouter(audioManager, this)
