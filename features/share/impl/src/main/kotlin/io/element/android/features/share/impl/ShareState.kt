@@ -37,6 +37,6 @@ sealed interface ShareResult {
     data class Preview(
         val sessionId: SessionId,
         val roomId: RoomId,
-        val shareIntentData: ShareIntentData.Uris,
+        val shareIntentData: ShareIntentData,
     ) : ShareResult
 }

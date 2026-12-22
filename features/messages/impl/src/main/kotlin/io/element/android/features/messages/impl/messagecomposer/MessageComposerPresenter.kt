@@ -175,6 +175,12 @@ class MessageComposerPresenter(
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     internal var showTextFormatting: Boolean by mutableStateOf(false)
 
+    private val sharedTextFlow = MutableStateFlow<String?>(null)
+
+    fun attachSharedText(text: String) {
+        sharedTextFlow.value = text
+    }
+
     @SuppressLint("UnsafeOptInUsageError")
     @Composable
     override fun present(): MessageComposerState {
@@ -270,6 +276,13 @@ class MessageComposerPresenter(
             )
             if (draft != null) {
                 applyDraft(draft, markdownTextEditorState, richTextEditorState)
+            }
+            sharedTextFlow.collect { text ->
+                if (text != null) {
+                    showTextFormatting = false
+                    setText(text, markdownTextEditorState, richTextEditorState, requestFocus = true)
+                    sharedTextFlow.value = null
+                }
             }
         }
 

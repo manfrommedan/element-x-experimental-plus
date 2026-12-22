@@ -550,7 +550,7 @@ class RootFlowNode(
                     override fun onPreviewSharedMedia(
                         sessionId: SessionId,
                         roomId: RoomId,
-                        shareIntentData: ShareIntentData.Uris,
+                        shareIntentData: ShareIntentData,
                     ) {
                         this@RootFlowNode.onPreviewSharedMedia(sessionId, roomId, shareIntentData)
                     }
@@ -664,21 +664,24 @@ class RootFlowNode(
         }
     }
 
-    private fun onPreviewSharedMedia(sessionId: SessionId, roomId: RoomId, shareIntentData: ShareIntentData.Uris) {
+    private fun onPreviewSharedMedia(sessionId: SessionId, roomId: RoomId, shareIntentData: ShareIntentData) {
         backstack.pop()
         lifecycleScope.launch {
             runCatching {
                 val loggedInFlowNode = attachSession(sessionId)
                 val roomFlowNode = loggedInFlowNode.attachRoom(roomId.toRoomIdOrAlias(), clearBackstack = false)
-                roomFlowNode.attachSharedMedia(
-                    media = shareIntentData.uris.map { uriToShare ->
-                        MessagesEntryPoint.SharedMedia(
-                            uri = uriToShare.uri,
-                            mimeType = uriToShare.mimeType,
-                        )
-                    },
-                    initialCaption = shareIntentData.text,
-                )
+                when (shareIntentData) {
+                    is ShareIntentData.PlainText -> roomFlowNode.attachSharedText(shareIntentData.content)
+                    is ShareIntentData.Uris -> roomFlowNode.attachSharedMedia(
+                        media = shareIntentData.uris.map { uriToShare ->
+                            MessagesEntryPoint.SharedMedia(
+                                uri = uriToShare.uri,
+                                mimeType = uriToShare.mimeType,
+                            )
+                        },
+                        initialCaption = shareIntentData.text,
+                    )
+                }
             }.onFailure { error ->
                 Timber.w(error, "Direct-share target room is unavailable; showing room selection")
                 backstack.push(NavTarget.IncomingShare(sessionId, shareIntentData))

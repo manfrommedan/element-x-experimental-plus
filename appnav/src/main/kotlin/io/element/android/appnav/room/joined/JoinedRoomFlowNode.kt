@@ -139,6 +139,11 @@ class JoinedRoomFlowNode(
             .attachThread(threadId, focusedEventId)
     }
 
+    suspend fun attachSharedText(text: String) {
+        waitForChildAttached<JoinedRoomLoadedFlowNode>()
+            .attachSharedText(text)
+    }
+
     suspend fun attachSharedMedia(media: List<MessagesEntryPoint.SharedMedia>, initialCaption: String?) {
         waitForChildAttached<JoinedRoomLoadedFlowNode>()
             .attachSharedMedia(media, initialCaption)

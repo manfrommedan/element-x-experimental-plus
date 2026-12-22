@@ -45,7 +45,19 @@ class SharePresenter(
     private val pendingMultiRoomCaptionState: MutableState<PendingMultiRoomCaption?> = mutableStateOf(null)
 
     init {
-        targetRoomId?.let { onRoomSelected(sessionId, listOf(it)) }
+        targetRoomId?.let { roomId ->
+            if (shareIntentData is ShareIntentData.PlainText) {
+                shareActionState.value = AsyncAction.Success(
+                    ShareResult.Preview(
+                        sessionId = sessionId,
+                        roomId = roomId,
+                        shareIntentData = shareIntentData,
+                    )
+                )
+            } else {
+                onRoomSelected(sessionId, listOf(roomId))
+            }
+        }
     }
 
     /**

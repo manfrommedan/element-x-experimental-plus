@@ -317,6 +317,13 @@ class JoinedRoomLoadedFlowNode(
         (messageNode as? MessagesEntryPoint.NodeProxy)?.attachThread(threadId, focusedEventId)
     }
 
+    suspend fun attachSharedText(text: String) {
+        val messageNode = waitForChildAttached<Node, NavTarget> { navTarget ->
+            navTarget is NavTarget.Messages
+        }
+        (messageNode as? MessagesEntryPoint.NodeProxy)?.attachSharedText(text)
+    }
+
     suspend fun attachSharedMedia(media: List<MessagesEntryPoint.SharedMedia>, initialCaption: String?) {
         val messageNode = waitForChildAttached<Node, NavTarget> { navTarget ->
             navTarget is NavTarget.Messages

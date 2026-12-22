@@ -196,6 +196,19 @@ class MessageComposerPresenterTest : RobolectricTest() {
     }
 
     @Test
+    fun `present - shared text is placed in the composer without sending`() = runTest {
+        val mentionLinkBuilder = FakeMentionLinkBuilder()
+        val presenter = createPresenter(mentionLinkBuilder = mentionLinkBuilder)
+        presenter.attachSharedText(A_MESSAGE)
+        presenter.test {
+            skipItems(1)
+            val state = awaitItem()
+            assertThat(state.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo(A_MESSAGE)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `present - change message`() = runTest {
         val presenter = createPresenter()
         presenter.test {

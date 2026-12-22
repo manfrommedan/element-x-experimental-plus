@@ -125,9 +125,10 @@ class MessagesNode(
     private val callback: Callback = callback()
 
     private val timelinePresenter = timelinePresenterFactory.create(timelineController = timelineController, this)
+    private val composerPresenter = messageComposerPresenterFactory.create(timelineController, this, threadRoot = null)
     private val presenter = presenterFactory.create(
         navigator = this,
-        composerPresenter = messageComposerPresenterFactory.create(timelineController, this, threadRoot = null),
+        composerPresenter = composerPresenter,
         timelinePresenter = timelinePresenter,
         actionListPresenter = actionListPresenterFactory.create(
             postProcessor = TimelineItemActionPostProcessor.Default,
@@ -135,6 +136,10 @@ class MessagesNode(
         ),
         timelineController = timelineController,
     )
+
+    fun attachSharedText(text: String) {
+        composerPresenter.attachSharedText(text)
+    }
 
     interface Callback : Plugin {
         fun handleEventClick(timelineMode: Timeline.Mode, event: TimelineItem.Event, canUseOverlay: Boolean): Boolean

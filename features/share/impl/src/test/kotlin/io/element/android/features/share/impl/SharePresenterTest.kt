@@ -193,7 +193,7 @@ class SharePresenterTest : RobolectricTest() {
     }
 
     @Test
-    fun `present - direct share text is sent to the target room`() = runTest {
+    fun `present - direct share text opens preview in the target room`() = runTest {
         val client = FakeMatrixClient(sessionId = A_SESSION_ID)
         val shareIntentData = ShareIntentData.PlainText(A_MESSAGE)
         val sendResult = lambdaRecorder<MatrixClient, ShareIntentData, List<RoomId>, Result<Unit>> { _, _, _ -> Result.success(Unit) }
@@ -207,10 +207,16 @@ class SharePresenterTest : RobolectricTest() {
             presenter.present()
         }.test {
             assertThat(awaitItem().shareAction).isEqualTo(
-                AsyncAction.Success(ShareResult.Sent(A_SESSION_ID, listOf(A_ROOM_ID)))
+                AsyncAction.Success(
+                    ShareResult.Preview(
+                        sessionId = A_SESSION_ID,
+                        roomId = A_ROOM_ID,
+                        shareIntentData = shareIntentData,
+                    )
+                )
             )
             advanceUntilIdle()
-            sendResult.assertions().isCalledOnce().with(value(client), value(shareIntentData), value(listOf(A_ROOM_ID)))
+            sendResult.assertions().isNeverCalled()
         }
     }
 

@@ -73,6 +73,11 @@ interface MessagesEntryPoint : FeatureEntryPoint {
         suspend fun attachThread(threadId: ThreadId, focusedEventId: EventId?)
 
         /**
+         * Places text shared from another app in the composer for review before sending.
+         */
+        suspend fun attachSharedText(text: String)
+
+        /**
          * Opens the attachment preview screen on top of the messages screen for media shared from another app,
          * allowing the user to review, pick quality, and add/edit a caption before sending.
          */

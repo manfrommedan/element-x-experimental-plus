@@ -997,6 +997,10 @@ class MessagesFlowNode(
         backstack.push(NavTarget.Thread(threadId, focusedEventId))
     }
 
+    override suspend fun attachSharedText(text: String) {
+        waitForChildAttached<MessagesNode>().attachSharedText(text)
+    }
+
     override suspend fun attachSharedMedia(media: List<MessagesEntryPoint.SharedMedia>, initialCaption: String?) {
         waitForChildAttached<MessagesNode>()
         val attachments = media
