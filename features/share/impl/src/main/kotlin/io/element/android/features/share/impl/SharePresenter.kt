@@ -28,7 +28,9 @@ import timber.log.Timber
 
 @AssistedInject
 class SharePresenter(
+    @Assisted private val sessionId: SessionId,
     @Assisted private val shareIntentData: ShareIntentData,
+    @Assisted private val targetRoomId: RoomId?,
     @AppCoroutineScope
     private val appCoroutineScope: CoroutineScope,
     private val matrixClientProvider: MatrixClientProvider,
@@ -36,11 +38,15 @@ class SharePresenter(
 ) : Presenter<ShareState> {
     @AssistedFactory
     fun interface Factory {
-        fun create(shareIntentData: ShareIntentData): SharePresenter
+        fun create(sessionId: SessionId, shareIntentData: ShareIntentData, targetRoomId: RoomId?): SharePresenter
     }
 
     private val shareActionState: MutableState<AsyncAction<ShareResult>> = mutableStateOf(AsyncAction.Uninitialized)
     private val pendingMultiRoomCaptionState: MutableState<PendingMultiRoomCaption?> = mutableStateOf(null)
+
+    init {
+        targetRoomId?.let { onRoomSelected(sessionId, listOf(it)) }
+    }
 
     /**
      * Share the data to the rooms with [roomIds], which belong to the session [sessionId]. It can be another session than the current one.

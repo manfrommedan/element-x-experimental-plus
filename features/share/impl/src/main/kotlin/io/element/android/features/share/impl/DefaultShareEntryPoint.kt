@@ -29,6 +29,7 @@ class DefaultShareEntryPoint : ShareEntryPoint {
                 ShareNode.Inputs(
                     sessionId = params.sessionId,
                     shareIntentData = params.shareIntentData,
+                    targetRoomId = params.targetRoomId,
                 ),
                 callback,
             )

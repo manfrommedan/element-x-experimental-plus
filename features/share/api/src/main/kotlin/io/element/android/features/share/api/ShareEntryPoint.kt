@@ -19,10 +19,12 @@ interface ShareEntryPoint : FeatureEntryPoint {
     /**
      * @param sessionId the session to use initially. The user can select another session.
      * @param shareIntentData the data to share.
+     * @param targetRoomId the room selected through Direct Share, if any.
      */
     data class Params(
         val sessionId: SessionId,
         val shareIntentData: ShareIntentData,
+        val targetRoomId: RoomId? = null,
     )
 
     fun createNode(

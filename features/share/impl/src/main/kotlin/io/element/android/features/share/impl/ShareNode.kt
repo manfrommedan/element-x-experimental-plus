@@ -54,10 +54,11 @@ class ShareNode(
     data class Inputs(
         val sessionId: SessionId,
         val shareIntentData: ShareIntentData,
+        val targetRoomId: RoomId? = null,
     ) : NodeInputs
 
     private val inputs = inputs<Inputs>()
-    private val presenter = presenterFactory.create(inputs.shareIntentData)
+    private val presenter = presenterFactory.create(inputs.sessionId, inputs.shareIntentData, inputs.targetRoomId)
     private val callback: ShareEntryPoint.Callback = callback()
 
     override fun resolve(navTarget: NavTarget, buildContext: BuildContext): Node {

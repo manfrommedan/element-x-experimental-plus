@@ -193,6 +193,53 @@ class SharePresenterTest : RobolectricTest() {
     }
 
     @Test
+    fun `present - direct share text is sent to the target room`() = runTest {
+        val client = FakeMatrixClient(sessionId = A_SESSION_ID)
+        val shareIntentData = ShareIntentData.PlainText(A_MESSAGE)
+        val sendResult = lambdaRecorder<MatrixClient, ShareIntentData, List<RoomId>, Result<Unit>> { _, _, _ -> Result.success(Unit) }
+        val presenter = createSharePresenter(
+            shareIntentData = shareIntentData,
+            targetRoomId = A_ROOM_ID,
+            matrixClientProvider = FakeMatrixClientProvider { Result.success(client) },
+            shareDataSender = FakeShareDataSender(sendResult),
+        )
+        moleculeFlow(RecompositionMode.Immediate) {
+            presenter.present()
+        }.test {
+            assertThat(awaitItem().shareAction).isEqualTo(
+                AsyncAction.Success(ShareResult.Sent(A_SESSION_ID, listOf(A_ROOM_ID)))
+            )
+            advanceUntilIdle()
+            sendResult.assertions().isCalledOnce().with(value(client), value(shareIntentData), value(listOf(A_ROOM_ID)))
+        }
+    }
+
+    @Test
+    fun `present - direct share file opens preview in the target room`() = runTest {
+        val shareIntentData = ShareIntentData.Uris(
+            text = null,
+            uris = listOf(UriToShare(uri = Uri.EMPTY, mimeType = "application/pdf")),
+        )
+        val presenter = createSharePresenter(
+            shareIntentData = shareIntentData,
+            targetRoomId = A_ROOM_ID,
+        )
+        moleculeFlow(RecompositionMode.Immediate) {
+            presenter.present()
+        }.test {
+            assertThat(awaitItem().shareAction).isEqualTo(
+                AsyncAction.Success(
+                    ShareResult.Preview(
+                        sessionId = A_SESSION_ID,
+                        roomId = A_ROOM_ID,
+                        shareIntentData = shareIntentData,
+                    )
+                )
+            )
+        }
+    }
+
+    @Test
     fun `present - sharing media to multiple rooms prompts for caption before sending`() = runTest {
         val client = FakeMatrixClient(sessionId = A_SESSION_ID)
         val sendResult = lambdaRecorder<MatrixClient, ShareIntentData, List<RoomId>, Result<Unit>> { _, _, _ -> Result.success(Unit) }
@@ -237,11 +284,14 @@ class SharePresenterTest : RobolectricTest() {
 
 internal fun TestScope.createSharePresenter(
     shareIntentData: ShareIntentData = ShareIntentData.PlainText(A_MESSAGE),
+    targetRoomId: RoomId? = null,
     matrixClientProvider: FakeMatrixClientProvider = FakeMatrixClientProvider(),
     shareDataSender: ShareDataSender = FakeShareDataSender(),
 ): SharePresenter {
     return SharePresenter(
+        sessionId = A_SESSION_ID,
         shareIntentData = shareIntentData,
+        targetRoomId = targetRoomId,
         appCoroutineScope = this,
         matrixClientProvider = matrixClientProvider,
         shareDataSender = shareDataSender,

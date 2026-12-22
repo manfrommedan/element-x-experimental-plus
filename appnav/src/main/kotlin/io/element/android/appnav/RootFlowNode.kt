@@ -572,6 +572,7 @@ class RootFlowNode(
                     params = ShareEntryPoint.Params(
                         sessionId = navTarget.sessionId,
                         shareIntentData = navTarget.shareIntentData,
+                        targetRoomId = navTarget.targetRoomId,
                     ),
                     callback = callback,
                 )
@@ -697,11 +698,7 @@ class RootFlowNode(
             // The incoming share does not belong to the current session: in case of multiple accounts, the user can switch account
             // from the room select screen, and the share is kept if the current session is signed out in the meantime.
             attachSession(latestSessionId).waitForHome()
-            if (targetRoomId != null && shareIntentData is ShareIntentData.Uris && shareIntentData.uris.isNotEmpty()) {
-                onPreviewSharedMedia(latestSessionId, targetRoomId, shareIntentData)
-            } else {
-                backstack.push(NavTarget.IncomingShare(latestSessionId, shareIntentData))
-            }
+            backstack.push(NavTarget.IncomingShare(latestSessionId, shareIntentData, targetRoomId))
         }
     }
 
