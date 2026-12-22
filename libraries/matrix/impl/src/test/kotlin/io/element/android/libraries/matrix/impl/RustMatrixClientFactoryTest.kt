@@ -16,7 +16,6 @@ import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.paths.SessionPaths
 import io.element.android.libraries.matrix.api.scanner.ContentScanner
 import io.element.android.libraries.matrix.impl.auth.FakeProxyProvider
-import io.element.android.libraries.matrix.impl.auth.FakeUserCertificatesProvider
 import io.element.android.libraries.matrix.impl.di.AppMatrixBindingContainer
 import io.element.android.libraries.matrix.impl.fixtures.fakes.FakeFfiClient
 import io.element.android.libraries.matrix.impl.fixtures.fakes.FakeFfiClientBuilder
@@ -329,7 +328,6 @@ fun TestScope.createRustMatrixClientFactory(
     coroutineDispatchers = testCoroutineDispatchers(),
     sessionStore = sessionStore,
     proxyProvider = FakeProxyProvider(),
-    userCertificatesProvider = FakeUserCertificatesProvider(),
     httpSettings = AppMatrixBindingContainer.provideHttpSettings(
         userAgentProvider = SimpleUserAgentProvider(),
         proxyProvider = FakeProxyProvider(),

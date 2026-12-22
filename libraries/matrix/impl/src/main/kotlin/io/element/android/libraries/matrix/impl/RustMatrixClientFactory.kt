@@ -22,7 +22,6 @@ import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.paths.SessionPaths
 import io.element.android.libraries.matrix.impl.analytics.UtdTracker
-import io.element.android.libraries.matrix.impl.certificates.UserCertificatesProvider
 import io.element.android.libraries.matrix.impl.proxy.ProxyProvider
 import io.element.android.libraries.matrix.impl.paths.getSessionPaths
 import io.element.android.libraries.matrix.impl.scanner.RustContentScanner
@@ -37,7 +36,6 @@ import kotlinx.coroutines.withContext
 import org.matrix.rustcomponents.sdk.ClientBuilder
 import org.matrix.rustcomponents.sdk.ClientSessionDelegate
 import org.matrix.rustcomponents.sdk.CrossProcessLockConfig
-import org.matrix.rustcomponents.sdk.HttpCertificate
 import org.matrix.rustcomponents.sdk.HttpSettings
 import org.matrix.rustcomponents.sdk.RequestConfig
 import org.matrix.rustcomponents.sdk.Session
@@ -62,7 +60,6 @@ class RustMatrixClientFactory(
     private val coroutineDispatchers: CoroutineDispatchers,
     private val sessionStore: SessionStore,
     private val proxyProvider: ProxyProvider,
-    private val userCertificatesProvider: UserCertificatesProvider,
     private val httpSettings: HttpSettings,
     private val requestConfig: RequestConfig,
     private val analyticsService: AnalyticsService,
@@ -227,16 +224,9 @@ class RustMatrixClientFactory(
                     .setupClientBuilder(this)
             }
             .setSessionDelegate(sessionDelegate)
-            // mxtr-proxy: read proxy and root certificates freshly per client so
-            // runtime proxy toggling takes effect without caching in @SingleIn HttpSettings.
-            .httpSettings(
-                httpSettings.copy(
-                    proxy = proxyProvider.provides(),
-                    additionalRootCertificates = userCertificatesProvider.provides()
-                        .map(HttpCertificate::fromBytes)
-                        .takeIf { it.isNotEmpty() },
-                )
-            )
+            // mxtr-proxy: read proxy freshly per client so runtime proxy toggling
+            // takes effect without caching in @SingleIn HttpSettings.
+            .httpSettings(httpSettings.copy(proxy = proxyProvider.provides()))
             // Only the final client must set up the backup and the cross-signing. A client used to login shares the same store,
             // and its SDK initialization task could still be running when the final client is created.
             .autoEnableBackups(autoEnableEncryption)
