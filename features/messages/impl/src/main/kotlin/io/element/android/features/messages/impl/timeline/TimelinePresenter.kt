@@ -60,6 +60,7 @@ import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.roomMembers
 import io.element.android.libraries.matrix.api.timeline.ReceiptType
 import io.element.android.libraries.matrix.api.timeline.Timeline
+import io.element.android.libraries.matrix.api.timeline.TimelineException
 import io.element.android.libraries.matrix.api.timeline.item.event.LocalEventSendState
 import io.element.android.libraries.matrix.api.timeline.item.event.TimelineItemEventOrigin
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
@@ -76,6 +77,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -88,6 +90,8 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 const val FOCUS_ON_PINNED_EVENT_DEBOUNCE_DURATION_IN_MILLIS = 200L
+
+internal fun shouldRetryDatePagination(status: Timeline.PaginationStatus): Boolean = status.isPaginating && status.hasMoreToLoad
 
 @AssistedInject
 class TimelinePresenter(
@@ -142,6 +146,7 @@ class TimelinePresenter(
 
     // The day label the user tapped on the floating date pill, while its divider is being loaded.
     private val pendingScrollToDate: MutableState<String?> = mutableStateOf(null)
+    private var dateJumpJob: Job? = null
 
     // The resolved index of that day's divider, handed to the view to scroll to, then consumed.
     private val scrollToDateIndex: MutableState<Int?> = mutableStateOf(null)
@@ -282,7 +287,8 @@ class TimelinePresenter(
                 }
                 is TimelineEvent.ScrollToDate -> {
                     pendingScrollToDate.value = event.formattedDate
-                    localScope.launch { loadUntilDateDividerVisible(event.formattedDate) }
+                    dateJumpJob?.cancel()
+                    dateJumpJob = localScope.launch { loadUntilDateDividerVisible(event.formattedDate) }
                 }
                 is TimelineEvent.ConsumeScrollToDate -> {
                     scrollToDateIndex.value = null
@@ -552,9 +558,15 @@ class TimelinePresenter(
      */
     private suspend fun loadUntilDateDividerVisible(formattedDate: String) {
         while (findDayDividerIndex(timelineItems, formattedDate) < 0) {
-            val reachedStart = timelineController.paginate(Timeline.PaginationDirection.BACKWARDS)
-                .getOrDefault(true)
-            if (reachedStart) break
+            val result = timelineController.paginate(Timeline.PaginationDirection.BACKWARDS)
+            if (result.getOrDefault(false)) break
+            if (result.exceptionOrNull() is TimelineException.CannotPaginate) {
+                val timeline = timelineController.activeTimelineFlow().value
+                if (!shouldRetryDatePagination(timeline.backwardPaginationStatus.value)) break
+                timeline.backwardPaginationStatus.first { !it.isPaginating }
+            } else if (result.isFailure) {
+                break
+            }
         }
     }
 

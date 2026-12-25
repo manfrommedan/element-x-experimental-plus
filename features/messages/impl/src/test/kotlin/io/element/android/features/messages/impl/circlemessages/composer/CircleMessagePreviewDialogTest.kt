@@ -60,6 +60,7 @@ class CircleMessagePreviewDialogTest : RobolectricTest() {
         assertThat((bounds.right - bounds.left) / (bounds.bottom - bounds.top)).isEqualTo(1f)
         preview.performClick()
         onNodeWithText(getString(CommonStrings.action_add_caption)).assertDoesNotExist()
+        onNodeWithContentDescription(getString(CommonStrings.action_close)).assertIsDisplayed()
         onNodeWithText(getString(CommonStrings.action_send)).assertIsDisplayed().performClick()
         onNodeWithText(getString(CommonStrings.action_delete)).assertIsDisplayed().performClick()
         assertThat(sends).isEqualTo(1)

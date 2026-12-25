@@ -95,8 +95,9 @@ fun TimelineItemTextView(
         val messageTree = content.messageTree
         if (LocalTimelineEventRendererConfig.current.isComposeRendererEnabled && messageTree != null) {
             NewRendererTextView(
-                plainText = content.plainText,
+                content = content,
                 messageTree = messageTree,
+                showUrlPreviews = showUrlPreviews,
                 onLinkClick = onLinkClick,
                 onLinkLongClick = onLinkLongClick,
                 modifier = modifier,
@@ -117,14 +118,36 @@ fun TimelineItemTextView(
 
 @Composable
 private fun NewRendererTextView(
-    plainText: String,
+    content: TimelineItemTextBasedContent,
     messageTree: DocumentNode,
+    showUrlPreviews: Boolean,
     onLinkClick: (Link) -> Unit,
     onLinkLongClick: (Link) -> Unit,
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.semantics { contentDescription = plainText }) {
+    val urlPreviewService = LocalUrlPreviewService.current
+    val permalinkParser = LocalPermalinkParser.current
+    val previewUrl = remember(content.formattedBody, content.htmlDocument, permalinkParser, showUrlPreviews) {
+        if (showUrlPreviews) {
+            findFirstPreviewableUrl(content.formattedBody, content.htmlDocument, permalinkParser)
+        } else {
+            null
+        }
+    }
+    val preview by produceState<UrlPreviewData?>(null, previewUrl, urlPreviewService) {
+        value = previewUrl?.let { urlPreviewService.getPreview(it).getOrNull() }
+    }
+    Column(modifier.semantics { contentDescription = content.plainText }) {
+        preview?.let { data ->
+            TimelineItemUrlPreviewView(
+                preview = data,
+                onClick = onLinkClick,
+                onLongClick = onLinkLongClick,
+                cardWidth = 244.dp,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
         HtmlMessageContent(
             node = messageTree,
             currentUserId = LocalTimelineEventRendererConfig.current.currentUserId,
