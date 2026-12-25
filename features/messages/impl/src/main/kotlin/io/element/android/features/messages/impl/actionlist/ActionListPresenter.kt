@@ -28,6 +28,7 @@ import io.element.android.features.messages.impl.crypto.sendfailure.VerifiedUser
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.TimelineItemThreadInfo
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemCircleContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEncryptedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContentWithAttachment
@@ -158,7 +159,9 @@ class DefaultActionListPresenter(
         )
 
         val verifiedUserSendFailure = userSendFailureFactory.create(timelineItem.localSendState)
-        val displayEmojiReactions = usersEventPermissions.canSendReaction && timelineItem.content.canReact()
+        val displayEmojiReactions = usersEventPermissions.canSendReaction &&
+            timelineItem.content !is TimelineItemCircleContent &&
+            timelineItem.content.canReact()
 
         if (actions.isNotEmpty() || displayEmojiReactions || verifiedUserSendFailure != VerifiedUserSendFailure.None) {
             val recentEmojis = getRecentEmojis().getOrNull()?.toImmutableList() ?: persistentListOf()
@@ -207,7 +210,9 @@ class DefaultActionListPresenter(
                     }
                 }
             }
-            if (isMultiSelectEnabled && timelineItem.isRemote && timelineItem.content.isBulkSelectable()) {
+            if ((isMultiSelectEnabled || timelineItem.content is TimelineItemCircleContent) &&
+                timelineItem.isRemote && timelineItem.content.isBulkSelectable()
+            ) {
                 add(TimelineItemAction.Select)
             }
             if (timelineItem.isRemote && timelineItem.content.canBeForwarded()) {
@@ -219,7 +224,9 @@ class DefaultActionListPresenter(
                     timelineItem.content is TimelineItemAttachmentsContent) {
                     // Caption
                     val caption = timelineItem.content.captionOrNull()
-                    if (caption == null) {
+                    if (timelineItem.content is TimelineItemCircleContent) {
+                        if (caption != null) add(TimelineItemAction.RemoveCaption)
+                    } else if (caption == null) {
                         add(TimelineItemAction.AddCaption)
                     } else {
                         add(TimelineItemAction.EditCaption)
@@ -244,7 +251,7 @@ class DefaultActionListPresenter(
             }
             if (timelineItem.content.canBeCopied()) {
                 add(TimelineItemAction.CopyText)
-            } else if (timelineItem.content.captionOrNull().isNullOrBlank().not()) {
+            } else if (timelineItem.content !is TimelineItemCircleContent && timelineItem.content.captionOrNull().isNullOrBlank().not()) {
                 add(TimelineItemAction.CopyCaption)
             }
             if (timelineItem.isRemote) {
@@ -278,6 +285,9 @@ private fun Iterable<TimelineItemAction>.postFilter(content: TimelineItemEventCo
             is TimelineItemRedactedContent -> {
                 action == TimelineItemAction.ViewSource || action == TimelineItemAction.Unpin
             }
+            is TimelineItemCircleContent -> action == TimelineItemAction.Select ||
+                action == TimelineItemAction.Forward ||
+                action == TimelineItemAction.Redact
             is TimelineItemTextBasedContent,
             is TimelineItemEventContentWithAttachment,
             is TimelineItemAttachmentsContent,

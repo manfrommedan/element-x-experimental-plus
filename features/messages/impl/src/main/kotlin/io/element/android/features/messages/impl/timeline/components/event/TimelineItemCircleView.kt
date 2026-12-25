@@ -8,7 +8,6 @@
 package io.element.android.features.messages.impl.timeline.components.event
 
 import android.view.LayoutInflater
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,15 +60,12 @@ import io.element.android.libraries.ui.strings.CommonStrings
 private val CIRCLE_PROGRESS_STROKE = 2.dp
 private val CIRCLE_PROGRESS_GAP = 3.dp
 private val CIRCLE_RING = CIRCLE_PROGRESS_GAP + CIRCLE_PROGRESS_STROKE
-private const val CIRCLE_IDLE_RATIO = 0.75f
 private const val CIRCLE_PLAY_FALLBACK_DP = 240f
 
 internal fun circlePlayMediaSize(maxOuterWidthDp: Float): Float {
     if (!maxOuterWidthDp.isFinite()) return CIRCLE_PLAY_FALLBACK_DP
     return (maxOuterWidthDp - CIRCLE_RING.value * 2).coerceAtLeast(0f)
 }
-
-internal fun circleIdleMediaSize(playMediaSizeDp: Float): Float = playMediaSizeDp * CIRCLE_IDLE_RATIO
 
 @Composable
 fun TimelineItemCircleView(
@@ -83,7 +78,6 @@ fun TimelineItemCircleView(
 ) {
     BoxWithConstraints(modifier = modifier) {
         val playSize = circlePlayMediaSize(if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY).dp
-        val idleSize = circleIdleMediaSize(playSize.value).dp
         ProtectedView(
             hideContent = hideMediaContent,
             onShowClick = onShowContentClick,
@@ -91,7 +85,7 @@ fun TimelineItemCircleView(
             TimelineItemCircleViewContent(
                 state = state,
                 content = content,
-                mediaSize = if (state.isExpanded) playSize else idleSize,
+                mediaSize = playSize,
                 interactionEnabled = !hideMediaContent,
                 onLongClick = onLongClick,
             )
@@ -107,11 +101,7 @@ private fun TimelineItemCircleViewContent(
     interactionEnabled: Boolean,
     onLongClick: (() -> Unit)?,
 ) {
-    val animatedMediaSize by animateDpAsState(
-        targetValue = mediaSize,
-        label = "circleSize",
-    )
-    val outerSize = animatedMediaSize + CIRCLE_RING * 2
+    val outerSize = mediaSize + CIRCLE_RING * 2
     val a11y = stringResource(CommonStrings.screen_room_circle_message)
     val hapticFeedback = LocalHapticFeedback.current
     fun openContextMenu() {
@@ -132,7 +122,7 @@ private fun TimelineItemCircleViewContent(
     ) {
         Box(
             modifier = Modifier
-                .size(animatedMediaSize)
+                .size(mediaSize)
                 .clip(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -142,7 +132,7 @@ private fun TimelineItemCircleViewContent(
                     bitmap = lastFrame.asImageBitmap(),
                     contentDescription = a11y,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(animatedMediaSize),
+                    modifier = Modifier.size(mediaSize),
                 )
             } else {
                 val thumbnailData = MediaRequestData(
@@ -151,7 +141,7 @@ private fun TimelineItemCircleViewContent(
                 )
                 AsyncImage(
                     modifier = Modifier
-                        .size(animatedMediaSize)
+                        .size(mediaSize)
                         .blurHashBackground(content.blurHash)
                         .background(ElementTheme.colors.bgSubtlePrimary),
                     model = thumbnailData,
@@ -161,12 +151,11 @@ private fun TimelineItemCircleViewContent(
             }
             val showPlayer = state.isPlaying &&
                 state.exoPlayer != null &&
-                animatedMediaSize == mediaSize &&
                 !LocalInspectionMode.current
             if (showPlayer) {
                 AndroidView(
                     modifier = Modifier
-                        .size(animatedMediaSize)
+                        .size(mediaSize)
                         .background(Color.Transparent),
                     factory = { context ->
                         (LayoutInflater.from(context).inflate(R.layout.view_circle_player, null) as PlayerView).apply {

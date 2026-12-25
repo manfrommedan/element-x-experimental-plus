@@ -459,13 +459,15 @@ class MessagesPresenter(
                     navigator.navigateToCurrentLiveLocation()
                 }
                 is MessagesEvent.SetComposerMediaMode -> {
-                    localCoroutineScope.launch {
-                        appPreferencesStore.setLastComposerMediaMode(
-                            when (event.mode) {
-                                ComposerMediaMode.Voice -> "voice"
-                                ComposerMediaMode.Circle -> "circle"
-                            }
-                        )
+                    if (videoNotesEnabled || event.mode == ComposerMediaMode.Voice) {
+                        localCoroutineScope.launch {
+                            appPreferencesStore.setLastComposerMediaMode(
+                                when (event.mode) {
+                                    ComposerMediaMode.Voice -> "voice"
+                                    ComposerMediaMode.Circle -> "circle"
+                                }
+                            )
+                        }
                     }
                 }
                 is MessagesEvent.MarkAsFullyReadAndExit -> if (!markingAsReadAndExiting.getAndSet(true)) {
@@ -497,6 +499,7 @@ class MessagesPresenter(
             voiceMessageComposerState = voiceMessageComposerState,
             circleMessageComposerState = circleMessageComposerState,
             composerMediaMode = composerMediaMode,
+            videoNotesEnabled = videoNotesEnabled,
             timelineState = timelineState,
             timelineProtectionState = timelineProtectionState,
             identityChangeState = identityChangeState,

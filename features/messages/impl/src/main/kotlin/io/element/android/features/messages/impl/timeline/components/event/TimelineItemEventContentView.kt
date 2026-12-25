@@ -9,12 +9,9 @@
 package io.element.android.features.messages.impl.timeline.components.event
 
 import android.text.SpannedString
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
@@ -88,24 +85,18 @@ import io.element.android.wysiwyg.link.Link
 internal fun canCancelUpload(transactionId: TransactionId?, localSendState: LocalEventSendState?): Boolean =
     transactionId != null && localSendState is LocalEventSendState.Sending
 
+internal fun shouldShowCaption(content: TimelineItemEventContent): Boolean = content.captionOrNull() != null &&
+    content !is TimelineItemStickerContent &&
+    content !is TimelineItemVoiceContent &&
+    content !is TimelineItemCircleContent
+
 @Composable
 internal fun TimelineItemEventContentContainer(
     content: TimelineItemEventContent,
     modifier: Modifier = Modifier,
     contentLambda: @Composable () -> Unit,
 ) {
-    if (content is TimelineItemCircleContent) {
-        Column(
-            modifier = modifier
-                .background(
-                    color = ElementTheme.colors.bgSubtleSecondary,
-                    shape = RoundedCornerShape(16.dp),
-                )
-                .padding(8.dp)
-        ) { contentLambda() }
-    } else {
-        EqualWidthColumn(modifier = modifier, content = contentLambda)
-    }
+    EqualWidthColumn(modifier = modifier, content = contentLambda)
 }
 
 @Composable
@@ -160,9 +151,7 @@ fun TimelineItemEventContentView(
     }
 
     val caption = content.captionOrNull()
-    val showCaption = caption != null &&
-        content !is TimelineItemStickerContent &&
-        content !is TimelineItemVoiceContent
+    val showCaption = shouldShowCaption(content)
     // If a caption is added, it will be used to get the free space for the overlay, so we don't need to add onContentLayoutChange to the actual content
     val calculatedOnContentLayoutChange = remember(onContentLayoutChange, showCaption) {
         if (showCaption) {
@@ -344,13 +333,12 @@ fun TimelineItemEventContentView(
             }
             CaptionView(
                 modifier = Modifier.padding(padding),
-                caption = caption,
+                caption = checkNotNull(caption),
                 formattedCaption = content.formattedCaptionOrNull(),
                 captionTree = content.captionTreeOrNull(),
                 onLinkClick = onLinkClick,
                 onLinkLongClick = onLinkLongClick,
                 onContentLayoutChange = onContentLayoutChange,
-                contained = content is TimelineItemCircleContent,
             )
         }
     }
@@ -365,19 +353,13 @@ private fun CaptionView(
     onLinkLongClick: (Link) -> Unit,
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit,
     modifier: Modifier = Modifier,
-    contained: Boolean = false,
 ) {
     // When the new timeline event renderer is enabled and the caption has a parsed tree, render it
     // natively with Compose. Otherwise fall back to the legacy rich text editor view below.
-    val captionModifier = if (contained) {
-        modifier.padding(top = 4.dp)
-    } else {
-        modifier
-    }
     if (LocalTimelineEventRendererConfig.current.isComposeRendererEnabled && captionTree != null) {
         Box(
-            modifier = captionModifier.semantics { contentDescription = caption },
-            contentAlignment = if (contained) Alignment.Center else Alignment.TopStart,
+            modifier = modifier.semantics { contentDescription = caption },
+            contentAlignment = Alignment.TopStart,
         ) {
             HtmlMessageContent(
                 node = captionTree,
@@ -403,11 +385,11 @@ private fun CaptionView(
             formattedCaption ?: SpannedString(caption)
         }
         CompositionLocalProvider(
-            LocalContentColor provides if (contained) ElementTheme.colors.textSecondary else ElementTheme.colors.textPrimary,
-            LocalTextStyle provides if (contained) ElementTheme.typography.fontBodyMdRegular else ElementTheme.typography.fontBodyLgRegular
+            LocalContentColor provides ElementTheme.colors.textPrimary,
+            LocalTextStyle provides ElementTheme.typography.fontBodyLgRegular
         ) {
             EditorStyledText(
-                modifier = captionModifier,
+                modifier = modifier,
                 text = displayedCaption,
                 style = ElementRichTextEditorStyle.textStyle(fontScale = LocalTimelineEventRendererConfig.current.fontScale),
                 onLinkClickedListener = onLinkClick,

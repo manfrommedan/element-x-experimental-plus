@@ -17,7 +17,6 @@ sealed interface CircleMessageComposerEvent {
     data object Cancel : CircleMessageComposerEvent
     data object SendRecording : CircleMessageComposerEvent
     data object DeleteRecording : CircleMessageComposerEvent
-    data class SetCaption(val caption: String) : CircleMessageComposerEvent
     data object FlipCamera : CircleMessageComposerEvent
     data class SetLinearZoom(val linearZoom: Float) : CircleMessageComposerEvent
     data object AcceptCameraPermissionRationale : CircleMessageComposerEvent

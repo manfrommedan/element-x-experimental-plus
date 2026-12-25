@@ -47,6 +47,7 @@ data class MessagesState(
     val voiceMessageComposerState: VoiceMessageComposerState,
     val circleMessageComposerState: CircleMessageComposerState,
     val composerMediaMode: ComposerMediaMode,
+    val videoNotesEnabled: Boolean,
     val timelineState: TimelineState,
     val timelineProtectionState: TimelineProtectionState,
     val identityChangeState: IdentityChangeState,

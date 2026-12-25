@@ -506,10 +506,6 @@ fun MessagesView(
             state.circleMessageComposerState.pendingRecording?.let { recording ->
                 CircleMessagePreviewDialog(
                     recording = recording,
-                    caption = state.circleMessageComposerState.caption,
-                    onCaptionChange = { caption ->
-                        state.circleMessageComposerState.eventSink(CircleMessageComposerEvent.SetCaption(caption))
-                    },
                     onSend = {
                         state.circleMessageComposerState.eventSink(CircleMessageComposerEvent.SendRecording)
                     },
@@ -895,6 +891,7 @@ private fun MessagesViewComposerBottomSheetContents(
                         voiceMessageState = state.voiceMessageComposerState,
                         circleMessageState = state.circleMessageComposerState,
                         composerMediaMode = state.composerMediaMode,
+                        videoNotesEnabled = state.videoNotesEnabled,
                         onComposerMediaModeChange = { mode ->
                             state.eventSink(MessagesEvent.SetComposerMediaMode(mode))
                         },

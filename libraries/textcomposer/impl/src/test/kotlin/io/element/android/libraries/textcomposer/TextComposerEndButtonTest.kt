@@ -11,12 +11,21 @@
 package io.element.android.libraries.textcomposer
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import com.google.common.truth.Truth.assertThat
+import io.element.android.libraries.textcomposer.model.ComposerMediaMode
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
+import io.element.android.libraries.textcomposer.model.VoiceMessageRecorderEvent
 import io.element.android.libraries.textcomposer.model.VoiceMessageState
 import io.element.android.libraries.textcomposer.model.aTextEditorStateMarkdown
 import io.element.android.libraries.ui.strings.CommonStrings
@@ -51,6 +60,43 @@ class TextComposerEndButtonTest : RobolectricTest() {
         onNodeWithContentDescription(getString(CommonStrings.a11y_voice_message_record)).assertIsDisplayed()
     }
 
+    @Test
+    fun `disabled video notes do not react to the media mode swipe`() = runAndroidComposeUiTest {
+        val recorderEvents = mutableListOf<VoiceMessageRecorderEvent>()
+        setTextComposer(
+            text = "",
+            composerMode = MessageComposerMode.Normal,
+            videoNotesEnabled = { false },
+            onVoiceRecorderEvent = recorderEvents::add,
+        )
+        onNodeWithContentDescription(getString(CommonStrings.a11y_voice_message_record)).performTouchInput {
+            swipeUp()
+        }
+        onNodeWithContentDescription(getString(CommonStrings.a11y_voice_message_record)).assertIsDisplayed()
+        onNodeWithContentDescription(getString(CommonStrings.a11y_circle_message_record)).assertDoesNotExist()
+        recorderEvents.clear()
+        onNodeWithContentDescription(getString(CommonStrings.a11y_voice_message_record)).performClick()
+        assertThat(recorderEvents).containsExactly(VoiceMessageRecorderEvent.Start)
+    }
+
+    @Test
+    fun `enabling video notes after composition restores the mode switch`() = runAndroidComposeUiTest {
+        var videoNotesEnabled by mutableStateOf(false)
+        var composerMediaMode by mutableStateOf(ComposerMediaMode.Voice)
+        setTextComposer(
+            text = "",
+            composerMode = MessageComposerMode.Normal,
+            videoNotesEnabled = { videoNotesEnabled },
+            composerMediaMode = { composerMediaMode },
+            onComposerMediaModeChange = { composerMediaMode = it },
+        )
+        runOnIdle { videoNotesEnabled = true }
+        onNodeWithContentDescription(getString(CommonStrings.a11y_voice_message_record)).performTouchInput {
+            swipeUp()
+        }
+        onNodeWithContentDescription(getString(CommonStrings.a11y_circle_message_record)).assertIsDisplayed()
+    }
+
     private fun AndroidComposeUiTest<ComponentActivity>.getString(resId: Int): String {
         return activity!!.getString(resId)
     }
@@ -58,6 +104,10 @@ class TextComposerEndButtonTest : RobolectricTest() {
     private fun AndroidComposeUiTest<ComponentActivity>.setTextComposer(
         text: String,
         composerMode: MessageComposerMode,
+        videoNotesEnabled: () -> Boolean = { true },
+        onVoiceRecorderEvent: (VoiceMessageRecorderEvent) -> Unit = {},
+        composerMediaMode: () -> ComposerMediaMode = { ComposerMediaMode.Voice },
+        onComposerMediaModeChange: (ComposerMediaMode) -> Unit = {},
     ) {
         setContent {
             TextComposer(
@@ -69,7 +119,7 @@ class TextComposerEndButtonTest : RobolectricTest() {
                 onResetComposerMode = {},
                 onAddAttachment = {},
                 onDismissTextFormatting = {},
-                onVoiceRecorderEvent = {},
+                onVoiceRecorderEvent = onVoiceRecorderEvent,
                 onVoicePlayerEvent = {},
                 onSendVoiceMessage = {},
                 onDeleteVoiceMessage = {},
@@ -79,6 +129,9 @@ class TextComposerEndButtonTest : RobolectricTest() {
                 onSelectRichContent = null,
                 resolveMentionDisplay = { _, _ -> TextDisplay.Plain },
                 resolveAtRoomMentionDisplay = { TextDisplay.Plain },
+                videoNotesEnabled = videoNotesEnabled(),
+                composerMediaMode = composerMediaMode(),
+                onComposerMediaModeChange = onComposerMediaModeChange,
             )
         }
     }

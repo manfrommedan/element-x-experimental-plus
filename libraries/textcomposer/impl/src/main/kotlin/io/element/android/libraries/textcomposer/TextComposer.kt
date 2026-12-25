@@ -144,6 +144,7 @@ fun TextComposer(
     isInThreadTimeline: Boolean = false,
     onAddEmoji: (() -> Unit)? = null,
     composerMediaMode: ComposerMediaMode = ComposerMediaMode.Voice,
+    videoNotesEnabled: Boolean = true,
     onComposerMediaModeChange: (ComposerMediaMode) -> Unit = {},
     isCircleRecording: Boolean = false,
     circleRecordingRemainingSeconds: Int? = null,
@@ -263,6 +264,7 @@ fun TextComposer(
         canSendTextMessage,
         composerMediaMode,
         isCircleRecording,
+        videoNotesEnabled,
     ) {
         when {
             composerMode.isEditing -> EndButtonParams(
@@ -332,11 +334,20 @@ fun TextComposer(
                             onVoiceRecorderEvent.invoke(VoiceMessageRecorderEvent.Start)
                         },
                         endButtonContent = @Composable {
-                            ComposerMediaModePager(
-                                composerMediaMode = composerMediaMode,
-                                enabled = true,
-                                onComposerMediaModeChange = onComposerMediaModeChange,
-                            )
+                            if (videoNotesEnabled) {
+                                ComposerMediaModePager(
+                                    composerMediaMode = composerMediaMode,
+                                    enabled = true,
+                                    onComposerMediaModeChange = onComposerMediaModeChange,
+                                )
+                            } else {
+                                Icon(
+                                    modifier = Modifier.size(24.dp),
+                                    imageVector = CompoundIcons.MicOnSolid(),
+                                    contentDescription = null,
+                                    tint = ElementTheme.colors.iconSecondary,
+                                )
+                            }
                         }
                     )
                 }

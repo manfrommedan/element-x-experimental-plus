@@ -37,6 +37,5 @@ fun aCircleMessageComposerState(
     recordingProgress = 0f,
     remainingSeconds = 60,
     pendingRecording = null,
-    caption = "",
     eventSink = {},
 )

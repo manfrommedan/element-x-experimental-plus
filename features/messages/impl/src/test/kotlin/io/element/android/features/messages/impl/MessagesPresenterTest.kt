@@ -109,6 +109,7 @@ import io.element.android.libraries.matrix.test.timeline.FakeTimeline
 import io.element.android.libraries.matrix.test.timeline.aTimelineItemDebugInfo
 import io.element.android.libraries.matrix.ui.messages.reply.InReplyToDetails
 import io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore
+import io.element.android.libraries.textcomposer.model.ComposerMediaMode
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.textcomposer.model.TextEditorState
 import io.element.android.libraries.textcomposer.model.aTextEditorStateMarkdown
@@ -129,6 +130,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -157,6 +159,27 @@ class MessagesPresenterTest {
             assertThat(initialState.inviteProgress).isEqualTo(AsyncData.Uninitialized)
             assertThat(initialState.showReinvitePrompt).isFalse()
             assertThat(initialState.showLiveLocationShareBanner).isFalse()
+        }
+    }
+
+    @Test
+    fun `present - disabled video notes rejects circle mode`() = runTest {
+        val appPreferencesStore = InMemoryAppPreferencesStore(lastComposerMediaMode = "circle")
+        val presenter = createMessagesPresenter(
+            featureFlagService = FakeFeatureFlagService(
+                initialState = mapOf(FeatureFlags.VideoNotes.key to false),
+            ),
+            appPreferencesStore = appPreferencesStore,
+        )
+
+        presenter.testWithLifecycleOwner {
+            val initialState = consumeItemsUntilPredicate { !it.videoNotesEnabled }.last()
+            assertThat(initialState.composerMediaMode).isEqualTo(ComposerMediaMode.Voice)
+            initialState.eventSink(MessagesEvent.SetComposerMediaMode(ComposerMediaMode.Circle))
+            advanceUntilIdle()
+            val state = consumeItemsUntilTimeout().last()
+            assertThat(state.composerMediaMode).isEqualTo(ComposerMediaMode.Voice)
+            assertThat(appPreferencesStore.getLastComposerMediaModeFlow().first()).isEqualTo("circle")
         }
     }
 
@@ -1679,6 +1702,7 @@ class MessagesPresenterTest {
         markAsFullyRead: MarkAsFullyRead = FakeMarkAsFullyRead(),
         selectionMediaSaver: FakeSelectionMediaSaver = FakeSelectionMediaSaver(),
         liveLocationShareManager: FakeActiveLiveLocationShareManager = FakeActiveLiveLocationShareManager(),
+        appPreferencesStore: InMemoryAppPreferencesStore = InMemoryAppPreferencesStore(),
     ): MessagesPresenter {
         val snackbarDispatcher = SnackbarDispatcher()
         return MessagesPresenter(
@@ -1718,7 +1742,7 @@ class MessagesPresenterTest {
             addRecentEmoji = addRecentEmoji,
             markAsFullyRead = markAsFullyRead,
             liveLocationShareManager = liveLocationShareManager,
-            appPreferencesStore = InMemoryAppPreferencesStore(),
+            appPreferencesStore = appPreferencesStore,
             sessionCoroutineScope = backgroundScope,
             selectionSaveCoordinator = SelectionSaveCoordinator(
                 selectionMediaSaver = selectionMediaSaver,

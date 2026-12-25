@@ -63,6 +63,7 @@ internal fun MessageComposerView(
     voiceMessageState: VoiceMessageComposerState,
     circleMessageState: CircleMessageComposerState,
     composerMediaMode: ComposerMediaMode,
+    videoNotesEnabled: Boolean = true,
     onComposerMediaModeChange: (ComposerMediaMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -159,6 +160,7 @@ internal fun MessageComposerView(
         onSelectRichContent = ::sendUri,
         onAddEmoji = onToggleEmojiPicker,
         composerMediaMode = composerMediaMode,
+        videoNotesEnabled = videoNotesEnabled,
         onComposerMediaModeChange = onComposerMediaModeChange,
         isCircleRecording = circleMessageState.isRecording,
         circleRecordingRemainingSeconds = circleMessageState.remainingSeconds.takeIf { circleMessageState.isRecording },

@@ -126,6 +126,7 @@ fun aMessagesState(
     voiceMessageComposerState: VoiceMessageComposerState = aVoiceMessageComposerState(),
     circleMessageComposerState: CircleMessageComposerState = aCircleMessageComposerState(),
     composerMediaMode: ComposerMediaMode = ComposerMediaMode.Voice,
+    videoNotesEnabled: Boolean = true,
     timelineState: TimelineState = aTimelineState(
         timelineItems = aTimelineItemList(aTimelineItemTextContent()),
         // Render a focused event for an event with sender information displayed
@@ -164,6 +165,7 @@ fun aMessagesState(
     voiceMessageComposerState = voiceMessageComposerState,
     circleMessageComposerState = circleMessageComposerState,
     composerMediaMode = composerMediaMode,
+    videoNotesEnabled = videoNotesEnabled,
     timelineProtectionState = timelineProtectionState,
     identityChangeState = identityChangeState,
     linkState = linkState,

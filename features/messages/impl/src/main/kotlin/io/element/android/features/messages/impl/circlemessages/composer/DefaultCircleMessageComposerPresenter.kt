@@ -82,7 +82,6 @@ class DefaultCircleMessageComposerPresenter(
         var isSending by remember { mutableStateOf(false) }
         var showSendFailureDialog by remember { mutableStateOf(false) }
         var useFrontCamera by remember { mutableStateOf(true) }
-        var caption by remember { mutableStateOf("") }
 
         LaunchedEffect(cameraPermissionState.permissionGranted, audioPermissionState.permissionGranted) {
             if (pendingStart && cameraPermissionState.permissionGranted && audioPermissionState.permissionGranted) {
@@ -104,7 +103,6 @@ class DefaultCircleMessageComposerPresenter(
                     sendMessage(
                         file = finished.file,
                         mimeType = finished.mimeType,
-                        caption = caption,
                         inReplyToEventId = inReplyToEventId,
                     )
                 } finally {
@@ -160,7 +158,6 @@ class DefaultCircleMessageComposerPresenter(
                 CircleMessageComposerEvent.Cancel -> {
                     localCoroutineScope.cancelRecording()
                 }
-                is CircleMessageComposerEvent.SetCaption -> caption = event.caption
                 CircleMessageComposerEvent.SendRecording -> {
                     val finished = recorderState as? CircleRecorderState.Finished ?: return
                     sendFinishedRecording(finished)
@@ -214,7 +211,6 @@ class DefaultCircleMessageComposerPresenter(
             recordingProgress = (elapsedTime / CircleRecorder.MAX_RECORDING_DURATION).toFloat().coerceIn(0f, 1f),
             remainingSeconds = (CircleRecorder.MAX_RECORDING_DURATION - elapsedTime).inWholeSeconds.coerceAtLeast(0).toInt(),
             pendingRecording = (recorderState as? CircleRecorderState.Finished)?.takeIf { !isSending },
-            caption = caption,
             eventSink = ::handleEvent,
         )
     }
@@ -244,13 +240,12 @@ class DefaultCircleMessageComposerPresenter(
     private suspend fun sendMessage(
         file: File,
         mimeType: String,
-        caption: String,
         inReplyToEventId: EventId?,
     ): Result<Unit> {
         val result = mediaSender.sendCircleMessage(
             uri = file.toUri(),
             mimeType = mimeType,
-            caption = caption.takeIf { it.isNotBlank() },
+            caption = null,
             inReplyToEventId = inReplyToEventId,
         )
         if (result.isFailure) {

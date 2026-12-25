@@ -1043,7 +1043,7 @@ private fun MessageEventBubbleContent(
             is TimelineItemGalleryContent -> if (content.showCaption) TimestampPosition.Aligned else TimestampPosition.Below
             is TimelineItemAttachmentsContent -> if (content.showCaption) TimestampPosition.Aligned else TimestampPosition.Below
             is TimelineItemStickerContent -> TimestampPosition.Overlay
-            is TimelineItemCircleContent -> if (content.caption != null) TimestampPosition.Below else TimestampPosition.Overlay
+            is TimelineItemCircleContent -> TimestampPosition.Below
             is TimelineItemLocationContent -> {
                 val content = content.ensureActiveLiveLocation()
                 val shouldHide = content.mode is TimelineItemLocationContent.Mode.Live &&

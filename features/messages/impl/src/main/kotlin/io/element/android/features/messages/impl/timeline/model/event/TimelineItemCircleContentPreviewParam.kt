@@ -20,6 +20,8 @@ open class TimelineItemCircleContentPreviewParam : PreviewParameterProvider<Time
         get() = sequenceOf(
             aTimelineItemCircleContent(),
             aTimelineItemCircleContent(blurHash = null),
+            aTimelineItemCircleContent(isEdited = true),
+            aTimelineItemCircleContent(caption = "Incoming caption"),
         )
 }
 
@@ -29,13 +31,15 @@ fun aTimelineItemCircleContent(
     blurHash: String? = A_BLUR_HASH,
     mediaSource: MediaSource = MediaSource(""),
     thumbnailSource: MediaSource? = MediaSource(""),
+    isEdited: Boolean = false,
+    caption: String? = null,
 ) = TimelineItemCircleContent(
     eventId = eventId,
     filename = "circle.mp4",
     fileSize = 1024 * 512L,
-    caption = null,
+    caption = caption,
     formattedCaption = null,
-    isEdited = false,
+    isEdited = isEdited,
     duration = duration,
     mediaSource = mediaSource,
     thumbnailSource = thumbnailSource,

@@ -14,7 +14,7 @@
     <string name="screen_labs_enable_phone_voice_layout">"Классический стиль голосовых звонков"</string>
     <string name="screen_labs_enable_phone_voice_layout_description">"Телефонный стиль для голосовых звонков 1:1."</string>
     <string name="screen_labs_enable_video_notes">"Видеосообщения"</string>
-    <string name="screen_labs_enable_video_notes_description">"Записывайте и смотрите видеосообщения MSC4546 в кружках. Выключите, чтобы вернуться к голосовой записи и обычным видео."</string>
+    <string name="screen_labs_enable_video_notes_description">"Записывайте и смотрите видеосообщения MSC4546. Выключите, чтобы вернуться к голосовой записи и обычным видео."</string>
     <string name="screen_labs_enable_proximity_earpiece">"Прослушивание через разговорный динамик"</string>
     <string name="screen_labs_enable_proximity_earpiece_description">"Переключать голосовые и видеосообщения на разговорный динамик, когда вы подносите телефон к уху."</string>
     <!-- Labs-тумблер: отправлять батч вложений по сообщению на файл. -->

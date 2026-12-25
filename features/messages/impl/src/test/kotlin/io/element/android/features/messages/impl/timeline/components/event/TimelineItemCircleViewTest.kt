@@ -10,6 +10,7 @@ package io.element.android.features.messages.impl.timeline.components.event
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
@@ -19,7 +20,6 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.features.messages.impl.circlemessages.timeline.CircleMessageEvent
 import io.element.android.features.messages.impl.circlemessages.timeline.CircleMessageState
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemCircleContent
-import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import io.element.android.tests.testutils.setSafeContent
@@ -27,15 +27,47 @@ import org.junit.Test
 
 class TimelineItemCircleViewTest : RobolectricTest() {
     @Test
+    fun `circle captions are hidden`() {
+        assertThat(shouldShowCaption(aTimelineItemCircleContent().copy(caption = "Caption"))).isFalse()
+    }
+
+    @Test
     fun `play size fills the column minus the progress ring`() {
         assertThat(circlePlayMediaSize(281f)).isEqualTo(271f)
         assertThat(circlePlayMediaSize(Float.POSITIVE_INFINITY)).isEqualTo(240f)
     }
 
     @Test
-    fun `idle size is 75 percent of play`() {
-        assertThat(circleIdleMediaSize(271f)).isEqualTo(203.25f)
-        assertThat(circleIdleMediaSize(240f)).isEqualTo(180f)
+    fun `playback does not change circle bounds`() = runAndroidComposeUiTest {
+        var state by mutableStateOf(
+            CircleMessageState(
+                button = CircleMessageState.Button.Play,
+                progress = 0f,
+                isPlaying = false,
+                durationMs = 1_000,
+                isExpanded = false,
+                lastFrame = null,
+                exoPlayer = null,
+                eventSink = {},
+            )
+        )
+        setSafeContent {
+            TimelineItemCircleView(state = state, content = aTimelineItemCircleContent())
+        }
+        val description = activity!!.getString(CommonStrings.screen_room_circle_message)
+        val idleBounds = onNodeWithContentDescription(description).getUnclippedBoundsInRoot()
+
+        runOnIdle {
+            state = state.copy(
+                button = CircleMessageState.Button.Pause,
+                progress = 0.5f,
+                isPlaying = true,
+                isExpanded = true,
+            )
+        }
+        val playingBounds = onNodeWithContentDescription(description).getUnclippedBoundsInRoot()
+
+        assertThat(playingBounds).isEqualTo(idleBounds)
     }
 
     @Test
@@ -66,7 +98,7 @@ class TimelineItemCircleViewTest : RobolectricTest() {
     }
 
     @Test
-    fun `caption keeps one player attached during playback updates`() = runAndroidComposeUiTest {
+    fun `playback keeps one player attached during progress updates`() = runAndroidComposeUiTest {
         val exoPlayer = ExoPlayer.Builder(activity!!).build()
         val events = mutableListOf<CircleMessageEvent>()
         var state by mutableStateOf(
@@ -82,13 +114,10 @@ class TimelineItemCircleViewTest : RobolectricTest() {
             )
         )
         setSafeContent {
-            TimelineItemEventContentContainer(aTimelineItemCircleContent().copy(caption = "Caption")) {
-                TimelineItemCircleView(
-                    state = state,
-                    content = aTimelineItemCircleContent().copy(caption = "Caption"),
-                )
-                Text("Caption")
-            }
+            TimelineItemCircleView(
+                state = state,
+                content = aTimelineItemCircleContent(),
+            )
         }
 
         waitForIdle()
