@@ -43,6 +43,7 @@ import io.element.android.libraries.designsystem.theme.components.Surface
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.floatingDateBadgeBackground
 import io.element.android.libraries.designsystem.utils.animateScrollToItemTop
+import io.element.android.libraries.matrix.api.core.UniqueId
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -135,9 +136,8 @@ internal fun BoxScope.FloatingDateBadgeOverlay(
                                     lazyListState.animateScrollToItemTop(divider)
                                     return@launch
                                 }
-                                val oldest = updatedTimelineItems.lastIndex
-                                if (tracker.shouldStop(oldest)) return@launch
-                                lazyListState.scrollToItem(oldest)
+                                if (tracker.shouldStop(oldestEventMarker(updatedTimelineItems))) return@launch
+                                lazyListState.scrollToItem(updatedTimelineItems.lastIndex)
                                 delay(500.milliseconds)
                             }
                         } finally {
@@ -150,17 +150,28 @@ internal fun BoxScope.FloatingDateBadgeOverlay(
     }
 }
 
+internal fun oldestEventMarker(items: List<TimelineItem>): UniqueId? {
+    for (item in items.asReversed()) {
+        when (item) {
+            is TimelineItem.Event -> return item.id
+            is TimelineItem.GroupedEvents -> item.events.firstOrNull()?.let { return it.id }
+            is TimelineItem.Virtual -> Unit
+        }
+    }
+    return null
+}
+
 internal class DateJumpPaginationTracker {
-    private var previousOldest = -1
+    private var previousOldest: UniqueId? = null
     private var unchangedIterations = 0
 
-    fun shouldStop(oldestIndex: Int): Boolean {
-        if (oldestIndex <= 0) return true
-        if (oldestIndex == previousOldest) {
+    fun shouldStop(oldestMarker: UniqueId?): Boolean {
+        if (oldestMarker == null) return true
+        if (oldestMarker == previousOldest) {
             unchangedIterations++
             return unchangedIterations >= 6
         }
-        previousOldest = oldestIndex
+        previousOldest = oldestMarker
         unchangedIterations = 0
         return false
     }

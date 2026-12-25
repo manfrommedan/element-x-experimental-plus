@@ -12,7 +12,9 @@ import io.element.android.features.messages.impl.fixtures.aMessageEvent
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemReadMarkerModel
 import io.element.android.features.messages.impl.timeline.model.virtual.aTimelineItemDaySeparatorModel
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.UniqueId
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Test
 
 /**
@@ -29,12 +31,29 @@ class FloatingDateBadgeTest {
     fun `date jump keeps paginating beyond ten pages and stops only at room start`() {
         val tracker = DateJumpPaginationTracker()
         for (page in 1..20) {
-            assertThat(tracker.shouldStop(oldestIndex = page)).isFalse()
+            assertThat(tracker.shouldStop(oldestMarker = UniqueId("page-$page"))).isFalse()
         }
         repeat(5) {
-            assertThat(tracker.shouldStop(oldestIndex = 20)).isFalse()
+            assertThat(tracker.shouldStop(oldestMarker = UniqueId("page-20"))).isFalse()
         }
-        assertThat(tracker.shouldStop(oldestIndex = 20)).isTrue()
+        assertThat(tracker.shouldStop(oldestMarker = UniqueId("page-20"))).isTrue()
+    }
+
+    @Test
+    fun `oldest marker changes when an older event joins an existing group`() {
+        val initialGroup = TimelineItem.GroupedEvents(
+            id = UniqueId("group"),
+            events = persistentListOf(aMessageEvent(eventId = EventId("\$newer"))),
+            aggregatedReadReceipts = persistentListOf(),
+        )
+        val expandedGroup = initialGroup.copy(
+            events = persistentListOf(
+                aMessageEvent(eventId = EventId("\$older")),
+                aMessageEvent(eventId = EventId("\$newer")),
+            )
+        )
+
+        assertThat(oldestEventMarker(listOf(initialGroup))).isNotEqualTo(oldestEventMarker(listOf(expandedGroup)))
     }
 
     private fun daySeparator(date: String) = TimelineItem.Virtual(
