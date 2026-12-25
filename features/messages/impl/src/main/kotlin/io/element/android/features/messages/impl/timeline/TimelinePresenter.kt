@@ -29,7 +29,6 @@ import io.element.android.features.messages.impl.MessagesNavigator
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
-import io.element.android.features.messages.impl.timeline.components.findDayDividerIndex
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactory
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactoryConfig
 import io.element.android.features.messages.impl.timeline.model.NewEventState
@@ -60,7 +59,6 @@ import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.roomMembers
 import io.element.android.libraries.matrix.api.timeline.ReceiptType
 import io.element.android.libraries.matrix.api.timeline.Timeline
-import io.element.android.libraries.matrix.api.timeline.TimelineException
 import io.element.android.libraries.matrix.api.timeline.item.event.LocalEventSendState
 import io.element.android.libraries.matrix.api.timeline.item.event.TimelineItemEventOrigin
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
@@ -77,7 +75,6 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -90,8 +87,6 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 const val FOCUS_ON_PINNED_EVENT_DEBOUNCE_DURATION_IN_MILLIS = 200L
-
-internal fun shouldRetryDatePagination(status: Timeline.PaginationStatus): Boolean = status.isPaginating && status.hasMoreToLoad
 
 @AssistedInject
 class TimelinePresenter(
@@ -143,13 +138,6 @@ class TimelinePresenter(
     private var timelineItemsStructureVersion by mutableIntStateOf(0)
 
     private val focusRequestState: MutableState<FocusRequestState> = mutableStateOf(FocusRequestState.None)
-
-    // The day label the user tapped on the floating date pill, while its divider is being loaded.
-    private val pendingScrollToDate: MutableState<String?> = mutableStateOf(null)
-    private var dateJumpJob: Job? = null
-
-    // The resolved index of that day's divider, handed to the view to scroll to, then consumed.
-    private val scrollToDateIndex: MutableState<Int?> = mutableStateOf(null)
 
     @Composable
     override fun present(): TimelineState {
@@ -284,14 +272,6 @@ class TimelinePresenter(
                 }
                 is TimelineEvent.JumpToLive -> {
                     timelineController.focusOnLive()
-                }
-                is TimelineEvent.ScrollToDate -> {
-                    pendingScrollToDate.value = event.formattedDate
-                    dateJumpJob?.cancel()
-                    dateJumpJob = localScope.launch { loadUntilDateDividerVisible(event.formattedDate) }
-                }
-                is TimelineEvent.ConsumeScrollToDate -> {
-                    scrollToDateIndex.value = null
                 }
                 is TimelineEvent.EnterSelectionMode,
                 is TimelineEvent.ToggleSelection,
@@ -491,18 +471,6 @@ class TimelinePresenter(
         // Deleted-message runs are already collapsed upstream in TimelineItemGrouper (gated by the
         // "Collapse deleted messages" advanced setting), so timelineItems is the rendered list.
 
-        // Resolve the tapped day's divider to an index once it is loaded. Computed against the
-        // rendered list so the index matches the LazyColumn even while redacted runs are collapsed.
-        // Keyed on the item count so it re-runs as loadUntilDateDividerVisible pages older history in.
-        LaunchedEffect(timelineItems.size, pendingScrollToDate.value) {
-            val date = pendingScrollToDate.value ?: return@LaunchedEffect
-            val index = findDayDividerIndex(timelineItems, date)
-            if (index >= 0) {
-                scrollToDateIndex.value = index
-                pendingScrollToDate.value = null
-            }
-        }
-
         val typingNotificationState = typingNotificationPresenter.present()
         val roomCallState = roomCallStatePresenter.present()
         val userEventPermissions by room.userEventPermissionsAsState()
@@ -539,7 +507,6 @@ class TimelinePresenter(
             resolveVerifiedUserSendFailureState = resolveVerifiedUserSendFailureState,
             sendFailureDialogState = sendFailureDialogState,
             displayThreadSummaries = displayThreadSummaries,
-            scrollToDateIndex = scrollToDateIndex.value,
             displayJumpToUnread = displayJumpToUnread,
             jumpToUnread = jumpToUnread.value,
             selectionState = SelectionState.Disabled,
@@ -548,26 +515,6 @@ class TimelinePresenter(
             areTimelineAnimationsEnabled = areTimelineAnimationsEnabled,
             eventSink = ::handleEvent,
         )
-    }
-
-    /**
-     * Page older history in until the day divider labelled [formattedDate] is loaded, or the start
-     * of the room is reached. [Timeline.paginate] suspends until each batch is loaded and returns
-     * whether the start was reached, so there is no fixed delay and no premature give-up on slow
-     * connections. The resolved index is published by the LaunchedEffect keyed on the item count.
-     */
-    private suspend fun loadUntilDateDividerVisible(formattedDate: String) {
-        while (findDayDividerIndex(timelineItems, formattedDate) < 0) {
-            val result = timelineController.paginate(Timeline.PaginationDirection.BACKWARDS)
-            if (result.getOrDefault(false)) break
-            if (result.exceptionOrNull() is TimelineException.CannotPaginate) {
-                val timeline = timelineController.activeTimelineFlow().value
-                if (!shouldRetryDatePagination(timeline.backwardPaginationStatus.value)) break
-                timeline.backwardPaginationStatus.first { !it.isPaginating }
-            } else if (result.isFailure) {
-                break
-            }
-        }
     }
 
     private suspend fun focusOnEvent(

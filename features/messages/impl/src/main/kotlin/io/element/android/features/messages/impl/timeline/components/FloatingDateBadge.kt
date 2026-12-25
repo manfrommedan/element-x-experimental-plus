@@ -21,8 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -40,9 +42,12 @@ import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Surface
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.floatingDateBadgeBackground
+import io.element.android.libraries.designsystem.utils.animateScrollToItemTop
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -51,12 +56,11 @@ internal fun BoxScope.FloatingDateBadgeOverlay(
     timelineItems: ImmutableList<TimelineItem>,
     isLive: Boolean,
     topOffset: Dp = 0.dp,
-    onDateClick: ((String) -> Unit)? = null,
 ) {
-    // This needs to be a state to trigger a `derivedState` recalculation
     val updatedTimelineItems by rememberUpdatedState(timelineItems)
+    val scope = rememberCoroutineScope()
+    var scrollJob: Job? by remember { mutableStateOf(null) }
 
-    // Look for the last visible item with a timestamp, starting from the last visible item and going backwards until we find one or reach the start of the list
     val lastVisibleItemWithTimestamp by remember {
         derivedStateOf {
             var index = lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf null
@@ -73,11 +77,13 @@ internal fun BoxScope.FloatingDateBadgeOverlay(
         }
     }
 
-    // Store the formatted date so we recompute it lazily and can keep it around even if we need to dispose the badge because the timeline items changed
     var formattedDate: String? by remember { mutableStateOf(null) }
-    // Update the formatted date when we have a new non-null timestamp
-    LaunchedEffect(lastVisibleItemWithTimestamp) {
-        lastVisibleItemWithTimestamp?.formattedDate()?.let { formattedDate = it }
+    var activeTapScrolls by remember { mutableIntStateOf(0) }
+    val suppressBadgeUpdates by remember { derivedStateOf { activeTapScrolls > 0 } }
+    LaunchedEffect(lastVisibleItemWithTimestamp, suppressBadgeUpdates) {
+        if (!suppressBadgeUpdates) {
+            lastVisibleItemWithTimestamp?.formattedDate()?.let { formattedDate = it }
+        }
     }
 
     val isAtBottom by remember {
@@ -117,15 +123,49 @@ internal fun BoxScope.FloatingDateBadgeOverlay(
             FloatingDateBadge(
                 modifier = Modifier.padding(8.dp),
                 dateText = dateText,
-                onClick = onDateClick?.let { onClick -> { onClick(dateText) } },
+                onClick = {
+                    scrollJob?.cancel()
+                    scrollJob = scope.launch {
+                        activeTapScrolls++
+                        try {
+                            val tracker = DateJumpPaginationTracker()
+                            while (true) {
+                                val divider = findDayDividerIndex(updatedTimelineItems, dateText)
+                                if (divider >= 0) {
+                                    lazyListState.animateScrollToItemTop(divider)
+                                    return@launch
+                                }
+                                val oldest = updatedTimelineItems.lastIndex
+                                if (tracker.shouldStop(oldest)) return@launch
+                                lazyListState.scrollToItem(oldest)
+                                delay(500.milliseconds)
+                            }
+                        } finally {
+                            activeTapScrolls--
+                        }
+                    }
+                },
             )
         }
     }
 }
 
-// matrix-rust-sdk emits one day-divider virtual item per loaded day, so the predicate matches
-// at most once. Returns -1 when no divider for [formattedDate] is loaded (e.g. badge text came
-// from an event at the top of the loaded window and the divider is past the pagination edge).
+internal class DateJumpPaginationTracker {
+    private var previousOldest = -1
+    private var unchangedIterations = 0
+
+    fun shouldStop(oldestIndex: Int): Boolean {
+        if (oldestIndex <= 0) return true
+        if (oldestIndex == previousOldest) {
+            unchangedIterations++
+            return unchangedIterations >= 6
+        }
+        previousOldest = oldestIndex
+        unchangedIterations = 0
+        return false
+    }
+}
+
 internal fun findDayDividerIndex(items: List<TimelineItem>, formattedDate: String): Int =
     items.indexOfFirst { item ->
         item is TimelineItem.Virtual &&

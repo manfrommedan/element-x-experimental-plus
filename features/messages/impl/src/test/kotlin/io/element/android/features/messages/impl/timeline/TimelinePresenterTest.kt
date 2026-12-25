@@ -111,13 +111,6 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class TimelinePresenterTest {
-    @Test
-    fun `date jump retries overlapping pagination`() {
-        assertThat(shouldRetryDatePagination(Timeline.PaginationStatus(isPaginating = true, hasMoreToLoad = true))).isTrue()
-        assertThat(shouldRetryDatePagination(Timeline.PaginationStatus(isPaginating = false, hasMoreToLoad = true))).isFalse()
-        assertThat(shouldRetryDatePagination(Timeline.PaginationStatus(isPaginating = true, hasMoreToLoad = false))).isFalse()
-    }
-
     @get:Rule
     val warmUpRule = WarmUpRule()
 

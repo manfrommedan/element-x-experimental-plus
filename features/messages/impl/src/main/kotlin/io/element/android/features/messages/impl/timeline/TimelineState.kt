@@ -38,8 +38,6 @@ data class TimelineState(
     val resolveVerifiedUserSendFailureState: ResolveVerifiedUserSendFailureState,
     val sendFailureDialogState: SendFailureDialogState,
     val displayThreadSummaries: Boolean,
-    // When not null, the view should scroll the item at this index to the top (floating date pill tap).
-    val scrollToDateIndex: Int?,
     val displayJumpToUnread: Boolean,
     val jumpToUnread: JumpToUnreadState,
     val selectionState: SelectionState,

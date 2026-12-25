@@ -25,6 +25,18 @@ import org.junit.Test
  * the unit layer.
  */
 class FloatingDateBadgeTest {
+    @Test
+    fun `date jump keeps paginating beyond ten pages and stops only at room start`() {
+        val tracker = DateJumpPaginationTracker()
+        for (page in 1..20) {
+            assertThat(tracker.shouldStop(oldestIndex = page)).isFalse()
+        }
+        repeat(5) {
+            assertThat(tracker.shouldStop(oldestIndex = 20)).isFalse()
+        }
+        assertThat(tracker.shouldStop(oldestIndex = 20)).isTrue()
+    }
+
     private fun daySeparator(date: String) = TimelineItem.Virtual(
         id = UniqueId("divider-$date"),
         model = aTimelineItemDaySeparatorModel(date),
