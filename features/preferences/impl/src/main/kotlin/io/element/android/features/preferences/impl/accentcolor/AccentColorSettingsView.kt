@@ -75,6 +75,8 @@ fun AccentColorSettingsView(
 internal fun accentColorLabelRes(accentColor: AccentColor): Int = when (accentColor) {
     AccentColor.Default -> R.string.screen_accent_color_option_default
     AccentColor.SoftBlue -> R.string.screen_accent_color_option_soft_blue
+    AccentColor.Indigo -> R.string.screen_accent_color_option_indigo
+    AccentColor.Graphite -> R.string.screen_accent_color_option_graphite
     AccentColor.Green -> R.string.screen_accent_color_option_green
     AccentColor.Purple -> R.string.screen_accent_color_option_purple
     AccentColor.Orange -> R.string.screen_accent_color_option_orange

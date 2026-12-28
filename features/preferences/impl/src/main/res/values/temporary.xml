@@ -141,6 +141,8 @@
     <string name="screen_accent_color_settings_subtitle">"Theme accent and chats header gradient"</string>
     <string name="screen_accent_color_option_default">"Default (Element)"</string>
     <string name="screen_accent_color_option_soft_blue">"Soft blue"</string>
+    <string name="screen_accent_color_option_indigo">"Indigo"</string>
+    <string name="screen_accent_color_option_graphite">"Graphite"</string>
     <string name="screen_accent_color_option_green">"Green"</string>
     <string name="screen_accent_color_option_purple">"Purple"</string>
     <string name="screen_accent_color_option_orange">"Orange"</string>

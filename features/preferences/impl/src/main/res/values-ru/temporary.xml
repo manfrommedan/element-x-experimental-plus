@@ -122,6 +122,8 @@
     <string name="screen_accent_color_settings_subtitle">"Акцент темы и градиент шапки чатов"</string>
     <string name="screen_accent_color_option_default">"Стандартный (Element)"</string>
     <string name="screen_accent_color_option_soft_blue">"Мягкий синий"</string>
+    <string name="screen_accent_color_option_indigo">"Индиго"</string>
+    <string name="screen_accent_color_option_graphite">"Графит"</string>
     <string name="screen_accent_color_option_green">"Зелёный"</string>
     <string name="screen_accent_color_option_purple">"Фиолетовый"</string>
     <string name="screen_accent_color_option_orange">"Оранжевый"</string>

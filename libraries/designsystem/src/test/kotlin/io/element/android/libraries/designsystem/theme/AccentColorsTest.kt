@@ -42,6 +42,19 @@ class AccentColorsTest {
     }
 
     @Test
+    fun `indigo and graphite presets provide rich distinct headers`() {
+        val indigo = compoundColorsDark.withAccentColor(AccentColor.Indigo)
+        val graphite = compoundColorsDark.withAccentColor(AccentColor.Graphite)
+
+        assertThat(indigo.textActionAccent).isEqualTo(Color(0xFF6C7CFF))
+        assertThat(indigo.gradientSubtleStop1.alpha).isGreaterThan(0.4f)
+        assertThat(graphite.gradientSubtleStop1.alpha).isGreaterThan(0.4f)
+        assertThat(graphite.gradientSubtleStop1.red).isWithin(0.03f).of(graphite.gradientSubtleStop1.green)
+        assertThat(indigo.gradientSubtleStop6.alpha).isEqualTo(0f)
+        assertThat(graphite.gradientSubtleStop6.alpha).isEqualTo(0f)
+    }
+
+    @Test
     fun `non-default presets provide badge text with dark or white contrast`() {
         AccentColor.entries.filter { it != AccentColor.Default }.forEach { accent ->
             val colors = compoundColorsDark.withAccentColor(accent)

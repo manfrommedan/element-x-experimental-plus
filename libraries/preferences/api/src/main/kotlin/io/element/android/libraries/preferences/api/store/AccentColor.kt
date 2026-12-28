@@ -10,6 +10,8 @@ package io.element.android.libraries.preferences.api.store
 enum class AccentColor(val storedValue: String) {
     Default("default"),
     SoftBlue("soft-blue"),
+    Indigo("indigo"),
+    Graphite("graphite"),
     Green("green"),
     Purple("purple"),
     Orange("orange"),
