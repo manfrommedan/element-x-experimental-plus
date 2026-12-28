@@ -46,7 +46,6 @@ import io.element.android.features.messages.impl.R
 import io.element.android.features.messages.impl.circlemessages.timeline.CircleMessageEvent
 import io.element.android.features.messages.impl.circlemessages.timeline.CircleMessageState
 import io.element.android.features.messages.impl.timeline.components.MessageEventBubbleDefaults
-import io.element.android.features.messages.impl.timeline.components.isLandscapeConfiguration
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemCircleContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemCircleContentPreviewParam
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemCircleContent
@@ -96,11 +95,7 @@ fun TimelineItemCircleView(
     modifier: Modifier = Modifier,
 ) {
     val configuration = LocalConfiguration.current
-    val isLandscape = isLandscapeConfiguration(configuration)
-    BoxWithConstraints(
-        modifier = modifier,
-        contentAlignment = if (isLandscape) Alignment.Center else Alignment.TopStart,
-    ) {
+    BoxWithConstraints(modifier = modifier) {
         val maxOuterWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
         val boundedHeightDp = if (constraints.hasBoundedHeight) maxHeight.value else Float.POSITIVE_INFINITY
         val maxOuterSizeDp = circleMaxOuterSizeDp(

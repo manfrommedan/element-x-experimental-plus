@@ -9,7 +9,6 @@
 package io.element.android.features.messages.impl.timeline.components
 
 import android.annotation.SuppressLint
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +49,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
@@ -565,8 +563,6 @@ private fun TimelineItemEventRowContent(
         isMine = event.isMine,
         cutTopStart = bubbleState.cutTopStart,
         isDm = timelineRoomInfo.isDm,
-        centerMessageHorizontally = event.content is TimelineItemCircleContent &&
-            isLandscapeConfiguration(LocalConfiguration.current),
     ) {
         if (selectionData.canBeSelected) {
             SelectionIndicator(
@@ -673,42 +669,11 @@ private fun TimelineItemEventRowContent(
     }
 }
 
-internal fun isLandscapeConfiguration(configuration: Configuration): Boolean =
-    configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
-        (configuration.screenWidthDp > 0 && configuration.screenWidthDp > configuration.screenHeightDp)
-
-internal fun bubbleMessageX(
-    rowWidthPx: Int,
-    bubbleWidthPx: Int,
-    startMarginPx: Int,
-    endMarginPx: Int,
-    isMine: Boolean,
-    centerHorizontally: Boolean,
-): Int = when {
-    centerHorizontally -> ((rowWidthPx - bubbleWidthPx) / 2).coerceAtLeast(0)
-    isMine -> rowWidthPx - endMarginPx - bubbleWidthPx
-    else -> startMarginPx
-}
-
-internal fun bubbleReactionsX(
-    messageX: Int,
-    bubbleWidthPx: Int,
-    reactionsWidthPx: Int,
-    startMarginPx: Int,
-    endMarginPx: Int,
-    isMine: Boolean,
-): Int = if (isMine) {
-    messageX + bubbleWidthPx + endMarginPx - reactionsWidthPx
-} else {
-    messageX - startMarginPx
-}
-
 @Composable
 private fun TimelineItemEventRowContentLayout(
     isMine: Boolean,
     cutTopStart: Boolean,
     isDm: Boolean,
-    centerMessageHorizontally: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -729,14 +694,12 @@ private fun TimelineItemEventRowContentLayout(
         // The message bubble is placed below the sender, and overlaps it if the top start corner is cut out
         val messageTopMargin = if (cutTopStart) NEGATIVE_MARGIN_FOR_BUBBLE.roundToPx() else 0
         val messageY = ((senderPlaceable?.height ?: 0) + messageTopMargin).coerceAtLeast(0)
-        val messageX = bubbleMessageX(
-            rowWidthPx = width,
-            bubbleWidthPx = messagePlaceable.width,
-            startMarginPx = (if (isDm) 16.dp else 16.dp + BUBBLE_INCOMING_OFFSET).roundToPx(),
-            endMarginPx = 16.dp.roundToPx(),
-            isMine = isMine,
-            centerHorizontally = centerMessageHorizontally,
-        )
+        val messageX = if (isMine) {
+            width - 16.dp.roundToPx() - messagePlaceable.width
+        } else {
+            val startMargin = if (isDm) 16.dp else 16.dp + BUBBLE_INCOMING_OFFSET
+            startMargin.roundToPx()
+        }
         val messageBottom = messageY + messagePlaceable.height
         // Reactions slightly overlap the bottom of the message bubble
         val reactionsY = messageBottom + (-4).dp.roundToPx()
@@ -767,14 +730,7 @@ private fun TimelineItemEventRowContentLayout(
                 y = messageY,
             )
             reactionsPlaceable?.placeRelative(
-                x = bubbleReactionsX(
-                    messageX = messageX,
-                    bubbleWidthPx = messagePlaceable.width,
-                    reactionsWidthPx = reactionsPlaceable.width,
-                    startMarginPx = (if (isDm) 16.dp else 16.dp + BUBBLE_INCOMING_OFFSET).roundToPx(),
-                    endMarginPx = 16.dp.roundToPx(),
-                    isMine = isMine,
-                ),
+                x = if (isMine) width - reactionsPlaceable.width else 0,
                 y = reactionsY,
             )
         }
@@ -945,16 +901,7 @@ private fun MessageEventBubbleContent(
                 }
             }
             TimestampPosition.Below ->
-                Column(
-                    modifier = modifier,
-                    horizontalAlignment = if (
-                        event.content is TimelineItemCircleContent && isLandscapeConfiguration(LocalConfiguration.current)
-                    ) {
-                        Alignment.CenterHorizontally
-                    } else {
-                        Alignment.Start
-                    },
-                ) {
+                Column(modifier) {
                     movableContent {}
                     TimelineEventTimestampView(
                         event = event,
