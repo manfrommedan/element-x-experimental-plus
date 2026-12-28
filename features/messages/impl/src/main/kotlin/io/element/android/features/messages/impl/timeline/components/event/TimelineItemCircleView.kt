@@ -46,6 +46,7 @@ import io.element.android.features.messages.impl.R
 import io.element.android.features.messages.impl.circlemessages.timeline.CircleMessageEvent
 import io.element.android.features.messages.impl.circlemessages.timeline.CircleMessageState
 import io.element.android.features.messages.impl.timeline.components.MessageEventBubbleDefaults
+import io.element.android.features.messages.impl.timeline.components.isLandscapeConfiguration
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemCircleContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemCircleContentPreviewParam
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemCircleContent
@@ -63,9 +64,24 @@ private val CIRCLE_PROGRESS_GAP = 3.dp
 private val CIRCLE_RING = CIRCLE_PROGRESS_GAP + CIRCLE_PROGRESS_STROKE
 private const val CIRCLE_PLAY_FALLBACK_DP = 240f
 private const val CIRCLE_MAX_SCREEN_HEIGHT_RATIO = 0.5f
+private const val CIRCLE_OUTER_SIZE_RATIO = 0.6f
 
-internal fun circlePlayMediaSize(maxOuterWidthDp: Float, maxOuterHeightDp: Float = Float.POSITIVE_INFINITY): Float {
-    val maxOuterSizeDp = minOf(maxOuterWidthDp, maxOuterHeightDp)
+internal fun circleMaxOuterSizeDp(
+    maxOuterWidthDp: Float,
+    maxOuterHeightDp: Float,
+    screenWidthDp: Int,
+    screenHeightDp: Int,
+): Float {
+    val screenHeightLimitDp = if (screenHeightDp > 0) screenHeightDp * CIRCLE_MAX_SCREEN_HEIGHT_RATIO else Float.POSITIVE_INFINITY
+    val preferredOuterSizeDp = if (screenWidthDp > 0 && screenHeightDp > 0) {
+        minOf(screenWidthDp, screenHeightDp) * CIRCLE_OUTER_SIZE_RATIO
+    } else {
+        Float.POSITIVE_INFINITY
+    }
+    return minOf(maxOuterWidthDp, maxOuterHeightDp, screenHeightLimitDp, preferredOuterSizeDp)
+}
+
+internal fun circlePlayMediaSize(maxOuterSizeDp: Float): Float {
     if (!maxOuterSizeDp.isFinite()) return CIRCLE_PLAY_FALLBACK_DP
     return (maxOuterSizeDp - CIRCLE_RING.value * 2).coerceAtLeast(0f)
 }
@@ -80,16 +96,20 @@ fun TimelineItemCircleView(
     modifier: Modifier = Modifier,
 ) {
     val configuration = LocalConfiguration.current
-    BoxWithConstraints(modifier = modifier) {
+    val isLandscape = isLandscapeConfiguration(configuration)
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = if (isLandscape) Alignment.Center else Alignment.TopStart,
+    ) {
         val maxOuterWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
         val boundedHeightDp = if (constraints.hasBoundedHeight) maxHeight.value else Float.POSITIVE_INFINITY
-        val screenHeightLimitDp = if (configuration.screenHeightDp > 0) {
-            configuration.screenHeightDp * CIRCLE_MAX_SCREEN_HEIGHT_RATIO
-        } else {
-            Float.POSITIVE_INFINITY
-        }
-        val maxOuterHeightDp = minOf(boundedHeightDp, screenHeightLimitDp)
-        val playSize = circlePlayMediaSize(maxOuterWidthDp, maxOuterHeightDp).dp
+        val maxOuterSizeDp = circleMaxOuterSizeDp(
+            maxOuterWidthDp = maxOuterWidthDp,
+            maxOuterHeightDp = boundedHeightDp,
+            screenWidthDp = configuration.screenWidthDp,
+            screenHeightDp = configuration.screenHeightDp,
+        )
+        val playSize = circlePlayMediaSize(maxOuterSizeDp).dp
         ProtectedView(
             hideContent = hideMediaContent,
             onShowClick = onShowContentClick,

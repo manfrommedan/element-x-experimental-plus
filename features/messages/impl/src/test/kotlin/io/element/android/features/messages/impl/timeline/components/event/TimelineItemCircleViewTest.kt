@@ -41,11 +41,11 @@ class TimelineItemCircleViewTest : RobolectricTest() {
     }
 
     @Test
-    fun `play size fills the column minus the progress ring`() {
-        assertThat(circlePlayMediaSize(281f)).isEqualTo(271f)
-        assertThat(circlePlayMediaSize(600f, 240f)).isEqualTo(230f)
-        assertThat(circlePlayMediaSize(600f, 180f)).isEqualTo(170f)
-        assertThat(circlePlayMediaSize(Float.POSITIVE_INFINITY, 180f)).isEqualTo(170f)
+    fun `circle size uses preferred diameter and respects bounds`() {
+        assertThat(circleMaxOuterSizeDp(281f, Float.POSITIVE_INFINITY, 360, 780)).isWithin(0.01f).of(216f)
+        assertThat(circleMaxOuterSizeDp(624f, Float.POSITIVE_INFINITY, 800, 360)).isEqualTo(180f)
+        assertThat(circleMaxOuterSizeDp(281f, Float.POSITIVE_INFINITY, 0, 0)).isEqualTo(281f)
+        assertThat(circlePlayMediaSize(216f)).isEqualTo(206f)
         assertThat(circlePlayMediaSize(Float.POSITIVE_INFINITY)).isEqualTo(240f)
     }
 
@@ -78,7 +78,11 @@ class TimelineItemCircleViewTest : RobolectricTest() {
 
     @Test
     fun `circle fits half the screen height inside a LazyColumn with unbounded item height`() = runAndroidComposeUiTest {
-        val landscapeConfiguration = Configuration(activity!!.resources.configuration).apply { screenHeightDp = 360 }
+        val landscapeConfiguration = Configuration(activity!!.resources.configuration).apply {
+            orientation = Configuration.ORIENTATION_LANDSCAPE
+            screenWidthDp = 800
+            screenHeightDp = 360
+        }
         setSafeContent {
             CompositionLocalProvider(LocalConfiguration provides landscapeConfiguration) {
                 LazyColumn(modifier = Modifier.widthIn(max = 600.dp)) {
