@@ -51,6 +51,14 @@ interface AppPreferencesStore {
     fun getThemeFlow(): Flow<String?>
 
     /**
+     * @param accentColor the accent color preset to apply across the app and the chats header gradient.
+     */
+    suspend fun setAccentColor(accentColor: AccentColor)
+
+    /** The chosen accent color preset; defaults to [AccentColor.Default]. */
+    fun getAccentColorFlow(): Flow<AccentColor>
+
+    /**
      * @param sizeSp the size in sp of the message text in the timeline, within [MessageTextSize.range].
      */
     suspend fun setMessageTextSize(sizeSp: Int)

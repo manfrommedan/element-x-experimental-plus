@@ -27,6 +27,7 @@ class AdvancedSettingsNode(
 ) : Node(buildContext, plugins = plugins) {
     interface Callback : Plugin {
         fun navigateToMxtrSettings()
+        fun navigateToAccentColorSettings()
     }
 
     private val callback: Callback = callback()
@@ -39,6 +40,7 @@ class AdvancedSettingsNode(
             modifier = modifier,
             onBackClick = ::navigateUp,
             onOpenMxtrSettings = callback::navigateToMxtrSettings,
+            onOpenAccentColorSettings = callback::navigateToAccentColorSettings,
         )
     }
 }

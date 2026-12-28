@@ -10,6 +10,7 @@ package io.element.android.libraries.preferences.impl.store
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.core.meta.BuildType
+import io.element.android.libraries.preferences.api.store.AccentColor
 import io.element.android.libraries.preferences.api.store.MessageTextSize
 import io.element.android.libraries.preferences.test.FakePreferenceDataStoreFactory
 import kotlinx.coroutines.flow.first
@@ -175,6 +176,19 @@ class DefaultAppPreferencesStoreTest {
 
         store.setOtherAccountsExpanded(true)
         assertThat(store.isOtherAccountsExpandedFlow().first()).isTrue()
+    }
+
+    @Test
+    fun `accent color defaults and persists updates`() = runTest {
+        val store = createStore()
+
+        assertThat(store.getAccentColorFlow().first()).isEqualTo(AccentColor.Default)
+
+        store.setAccentColor(AccentColor.Teal)
+        assertThat(store.getAccentColorFlow().first()).isEqualTo(AccentColor.Teal)
+
+        store.reset()
+        assertThat(store.getAccentColorFlow().first()).isEqualTo(AccentColor.Default)
     }
 
     private fun createStore() = DefaultAppPreferencesStore(

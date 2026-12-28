@@ -20,6 +20,7 @@ import io.element.android.libraries.core.meta.BuildType
 import io.element.android.libraries.matrix.api.media.MediaPreviewValue
 import io.element.android.libraries.matrix.api.tracing.LogLevel
 import io.element.android.libraries.matrix.api.tracing.TraceLogPack
+import io.element.android.libraries.preferences.api.store.AccentColor
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
 import io.element.android.libraries.preferences.api.store.MessageTextSize
 import io.element.android.libraries.preferences.api.store.NotificationSound
@@ -35,6 +36,7 @@ private val developerModeKey = booleanPreferencesKey("developerMode")
 private val customElementCallBaseUrlKey = stringPreferencesKey("elementCallBaseUrl")
 private val backgroundEffectKey = stringPreferencesKey("backgroundEffect")
 private val themeKey = stringPreferencesKey("theme")
+private val accentColorKey = stringPreferencesKey("accentColor")
 private val messageTextSizeKey = intPreferencesKey("messageTextSize")
 private val hideInviteAvatarsKey = booleanPreferencesKey("hideInviteAvatars")
 private val otherAccountsExpandedKey = booleanPreferencesKey("otherAccountsExpanded")
@@ -112,6 +114,18 @@ class DefaultAppPreferencesStore(
     override fun getThemeFlow(): Flow<String?> {
         return store.data.map { prefs ->
             prefs[themeKey]
+        }
+    }
+
+    override suspend fun setAccentColor(accentColor: AccentColor) {
+        store.edit { prefs ->
+            prefs[accentColorKey] = accentColor.storedValue
+        }
+    }
+
+    override fun getAccentColorFlow(): Flow<AccentColor> {
+        return store.data.map { prefs ->
+            AccentColor.fromStored(prefs[accentColorKey])
         }
     }
 

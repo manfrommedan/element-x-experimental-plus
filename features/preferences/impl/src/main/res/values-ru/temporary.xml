@@ -116,4 +116,16 @@
     <string name="common_user_status_custom">"Свой…"</string>
     <string name="screen_preferences_user_status_placeholder">"Какой у вас статус?"</string>
     <string name="screen_preferences_user_status_custom_hint">"Свой статус…"</string>
+
+    <!-- Выбор цвета акцента (issue #11). -->
+    <string name="screen_accent_color_settings_title">"Цвет акцента"</string>
+    <string name="screen_accent_color_settings_subtitle">"Акцент темы и градиент шапки чатов"</string>
+    <string name="screen_accent_color_option_default">"Стандартный (Element)"</string>
+    <string name="screen_accent_color_option_soft_blue">"Мягкий синий"</string>
+    <string name="screen_accent_color_option_green">"Зелёный"</string>
+    <string name="screen_accent_color_option_purple">"Фиолетовый"</string>
+    <string name="screen_accent_color_option_orange">"Оранжевый"</string>
+    <string name="screen_accent_color_option_blue">"Синий"</string>
+    <string name="screen_accent_color_option_pink">"Розовый"</string>
+    <string name="screen_accent_color_option_teal">"Бирюзовый"</string>
 </resources>

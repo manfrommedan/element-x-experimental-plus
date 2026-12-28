@@ -26,6 +26,7 @@ import io.element.android.features.lockscreen.api.LockScreenEntryPoint
 import io.element.android.features.logout.api.LogoutEntryPoint
 import io.element.android.features.preferences.api.PreferencesEntryPoint
 import io.element.android.features.preferences.impl.about.AboutNode
+import io.element.android.features.preferences.impl.accentcolor.AccentColorSettingsNode
 import io.element.android.features.preferences.impl.advanced.AdvancedSettingsNode
 import io.element.android.features.preferences.impl.analytics.AnalyticsSettingsNode
 import io.element.android.features.preferences.impl.blockedusers.BlockedUsersNode
@@ -102,6 +103,9 @@ class PreferencesFlowNode(
 
         @Parcelize
         data object MxtrSettings : NavTarget
+
+        @Parcelize
+        data object AccentColorSettings : NavTarget
 
         @Parcelize
         data object Labs : NavTarget
@@ -377,11 +381,18 @@ class PreferencesFlowNode(
                     override fun navigateToMxtrSettings() {
                         backstack.push(NavTarget.MxtrSettings)
                     }
+
+                    override fun navigateToAccentColorSettings() {
+                        backstack.push(NavTarget.AccentColorSettings)
+                    }
                 }
                 createNode<AdvancedSettingsNode>(buildContext, listOf(advancedSettingsCallback))
             }
             NavTarget.MxtrSettings -> {
                 createNode<MxtrSettingsNode>(buildContext)
+            }
+            NavTarget.AccentColorSettings -> {
+                createNode<AccentColorSettingsNode>(buildContext)
             }
             NavTarget.MessageTextSize -> {
                 createNode<MessageTextSizeNode>(buildContext)

@@ -24,6 +24,7 @@ import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.core.meta.BuildType
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.preferences.api.store.AccentColor
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
 
 val LocalBuildMeta = staticCompositionLocalOf {
@@ -67,6 +68,15 @@ fun ElementThemeApp(
     val theme by remember(isBlackThemeAllowed) {
         appPreferencesStore.getThemeFlow().mapToTheme(allowBlackTheme = isBlackThemeAllowed)
     }.collectAsState(initial = Theme.System)
+    val accentColor by remember {
+        appPreferencesStore.getAccentColorFlow()
+    }.collectAsState(initial = AccentColor.Default)
+    val accentLightColors = remember(compoundLight, accentColor) {
+        compoundLight.withAccentColor(accentColor)
+    }
+    val accentDarkColors = remember(compoundDark, accentColor) {
+        compoundDark.withAccentColor(accentColor)
+    }
     LaunchedEffect(theme) {
         AppCompatDelegate.setDefaultNightMode(
             when (theme) {
@@ -82,8 +92,8 @@ fun ElementThemeApp(
         ElementTheme(
             theme = theme,
             content = content,
-            compoundLight = compoundLight,
-            compoundDark = compoundDark,
+            compoundLight = accentLightColors,
+            compoundDark = accentDarkColors,
         )
     }
 }

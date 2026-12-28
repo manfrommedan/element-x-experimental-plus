@@ -135,4 +135,16 @@
     <string name="common_user_status_custom">Custom…</string>
     <string name="screen_preferences_user_status_placeholder">What\'s your status?</string>
     <string name="screen_preferences_user_status_custom_hint">Custom status…</string>
+
+    <!-- Accent color picker (issue #11). -->
+    <string name="screen_accent_color_settings_title">"Accent color"</string>
+    <string name="screen_accent_color_settings_subtitle">"Theme accent and chats header gradient"</string>
+    <string name="screen_accent_color_option_default">"Default (Element)"</string>
+    <string name="screen_accent_color_option_soft_blue">"Soft blue"</string>
+    <string name="screen_accent_color_option_green">"Green"</string>
+    <string name="screen_accent_color_option_purple">"Purple"</string>
+    <string name="screen_accent_color_option_orange">"Orange"</string>
+    <string name="screen_accent_color_option_blue">"Blue"</string>
+    <string name="screen_accent_color_option_pink">"Pink"</string>
+    <string name="screen_accent_color_option_teal">"Teal"</string>
 </resources>

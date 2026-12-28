@@ -75,6 +75,21 @@ class AdvancedSettingsViewTest : RobolectricTest() {
     }
 
     @Test
+    @Config(qualifiers = "h1080dp")
+    fun `clicking on accent color settings invokes the expected callback`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<AdvancedSettingsEvent>(expectEvents = false)
+        ensureCalledOnce {
+            setAdvancedSettingsView(
+                state = aAdvancedSettingsState(
+                    eventSink = eventsRecorder
+                ),
+                onOpenAccentColorSettings = it
+            )
+            clickOn(R.string.screen_accent_color_settings_title)
+        }
+    }
+
+    @Test
     fun `clicking on mxtr settings invokes the expected callback`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<AdvancedSettingsEvent>(expectEvents = false)
         ensureCalledOnce {
@@ -93,12 +108,14 @@ private fun AndroidComposeUiTest<ComponentActivity>.setAdvancedSettingsView(
     state: AdvancedSettingsState,
     onBackClick: () -> Unit = EnsureNeverCalled(),
     onOpenMxtrSettings: () -> Unit = EnsureNeverCalled(),
+    onOpenAccentColorSettings: () -> Unit = EnsureNeverCalled(),
 ) {
     setContent {
         AdvancedSettingsView(
             state = state,
             onBackClick = onBackClick,
             onOpenMxtrSettings = onOpenMxtrSettings,
+            onOpenAccentColorSettings = onOpenAccentColorSettings,
         )
     }
 }

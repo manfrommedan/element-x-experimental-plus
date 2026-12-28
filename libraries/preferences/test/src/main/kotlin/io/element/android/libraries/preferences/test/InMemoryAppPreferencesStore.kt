@@ -11,6 +11,7 @@ package io.element.android.libraries.preferences.test
 import io.element.android.libraries.matrix.api.media.MediaPreviewValue
 import io.element.android.libraries.matrix.api.tracing.LogLevel
 import io.element.android.libraries.matrix.api.tracing.TraceLogPack
+import io.element.android.libraries.preferences.api.store.AccentColor
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
 import io.element.android.libraries.preferences.api.store.MessageTextSize
 import io.element.android.libraries.preferences.api.store.NotificationSound
@@ -41,6 +42,7 @@ class InMemoryAppPreferencesStore(
     callRingtoneChannelVersion: Int = 0,
     callRingtoneDisplayName: String? = null,
     lastComposerMediaMode: String = "voice",
+    accentColor: AccentColor = AccentColor.Default,
 ) : AppPreferencesStore {
     private val isDeveloperModeEnabled = MutableStateFlow(isDeveloperModeEnabled)
     private val isOtherAccountsExpanded = MutableStateFlow(isOtherAccountsExpanded)
@@ -64,6 +66,7 @@ class InMemoryAppPreferencesStore(
     private val callRingtoneDisplayName = MutableStateFlow(callRingtoneDisplayName)
     private val lastComposerMediaMode = MutableStateFlow(lastComposerMediaMode)
     private val backgroundEffect = MutableStateFlow("none")
+    private val accentColor = MutableStateFlow(accentColor)
 
     override suspend fun setDeveloperModeEnabled(enabled: Boolean) {
         isDeveloperModeEnabled.value = enabled
@@ -103,6 +106,14 @@ class InMemoryAppPreferencesStore(
 
     override fun getThemeFlow(): Flow<String?> {
         return theme
+    }
+
+    override suspend fun setAccentColor(accentColor: AccentColor) {
+        this.accentColor.value = accentColor
+    }
+
+    override fun getAccentColorFlow(): Flow<AccentColor> {
+        return accentColor
     }
 
     override suspend fun setMessageTextSize(sizeSp: Int) {

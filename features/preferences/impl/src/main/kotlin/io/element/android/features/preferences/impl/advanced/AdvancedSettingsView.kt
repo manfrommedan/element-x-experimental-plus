@@ -40,6 +40,7 @@ fun AdvancedSettingsView(
     state: AdvancedSettingsState,
     onBackClick: () -> Unit,
     onOpenMxtrSettings: () -> Unit,
+    onOpenAccentColorSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val snackbarDispatcher = LocalSnackbarDispatcher.current
@@ -66,6 +67,17 @@ fun AdvancedSettingsView(
             },
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.LockSolid())),
             onClick = onOpenMxtrSettings,
+        )
+        ListItem(
+            content = {
+                Text(text = stringResource(id = R.string.screen_accent_color_settings_title))
+            },
+            supportingContent = {
+                Text(text = stringResource(id = R.string.screen_accent_color_settings_subtitle))
+            },
+            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Theme())),
+            trailingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.ChevronRight())),
+            onClick = onOpenAccentColorSettings,
         )
         // The wifi-only auto-download toggle stays hidden until the matrix media cache
         // story is fully sorted: on app restart Coil's disk cache isn't reliably
@@ -152,5 +164,6 @@ private fun ContentToPreview(state: AdvancedSettingsState) {
         state = state,
         onBackClick = { },
         onOpenMxtrSettings = {},
+        onOpenAccentColorSettings = {},
     )
 }
