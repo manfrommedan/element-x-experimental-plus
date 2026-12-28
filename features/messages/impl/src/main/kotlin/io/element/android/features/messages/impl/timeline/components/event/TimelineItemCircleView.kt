@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
@@ -61,10 +62,12 @@ private val CIRCLE_PROGRESS_STROKE = 2.dp
 private val CIRCLE_PROGRESS_GAP = 3.dp
 private val CIRCLE_RING = CIRCLE_PROGRESS_GAP + CIRCLE_PROGRESS_STROKE
 private const val CIRCLE_PLAY_FALLBACK_DP = 240f
+private const val CIRCLE_MAX_SCREEN_HEIGHT_RATIO = 0.5f
 
-internal fun circlePlayMediaSize(maxOuterWidthDp: Float): Float {
-    if (!maxOuterWidthDp.isFinite()) return CIRCLE_PLAY_FALLBACK_DP
-    return (maxOuterWidthDp - CIRCLE_RING.value * 2).coerceAtLeast(0f)
+internal fun circlePlayMediaSize(maxOuterWidthDp: Float, maxOuterHeightDp: Float = Float.POSITIVE_INFINITY): Float {
+    val maxOuterSizeDp = minOf(maxOuterWidthDp, maxOuterHeightDp)
+    if (!maxOuterSizeDp.isFinite()) return CIRCLE_PLAY_FALLBACK_DP
+    return (maxOuterSizeDp - CIRCLE_RING.value * 2).coerceAtLeast(0f)
 }
 
 @Composable
@@ -76,8 +79,17 @@ fun TimelineItemCircleView(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val configuration = LocalConfiguration.current
     BoxWithConstraints(modifier = modifier) {
-        val playSize = circlePlayMediaSize(if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY).dp
+        val maxOuterWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else Float.POSITIVE_INFINITY
+        val boundedHeightDp = if (constraints.hasBoundedHeight) maxHeight.value else Float.POSITIVE_INFINITY
+        val screenHeightLimitDp = if (configuration.screenHeightDp > 0) {
+            configuration.screenHeightDp * CIRCLE_MAX_SCREEN_HEIGHT_RATIO
+        } else {
+            Float.POSITIVE_INFINITY
+        }
+        val maxOuterHeightDp = minOf(boundedHeightDp, screenHeightLimitDp)
+        val playSize = circlePlayMediaSize(maxOuterWidthDp, maxOuterHeightDp).dp
         ProtectedView(
             hideContent = hideMediaContent,
             onShowClick = onShowContentClick,

@@ -7,14 +7,23 @@
 
 package io.element.android.features.messages.impl.timeline.components.event
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.ExoPlayer
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.messages.impl.circlemessages.timeline.CircleMessageEvent
@@ -34,7 +43,69 @@ class TimelineItemCircleViewTest : RobolectricTest() {
     @Test
     fun `play size fills the column minus the progress ring`() {
         assertThat(circlePlayMediaSize(281f)).isEqualTo(271f)
+        assertThat(circlePlayMediaSize(600f, 240f)).isEqualTo(230f)
+        assertThat(circlePlayMediaSize(600f, 180f)).isEqualTo(170f)
+        assertThat(circlePlayMediaSize(Float.POSITIVE_INFINITY, 180f)).isEqualTo(170f)
         assertThat(circlePlayMediaSize(Float.POSITIVE_INFINITY)).isEqualTo(240f)
+    }
+
+    @Test
+    fun `circle size does not exceed block height in landscape`() = runAndroidComposeUiTest {
+        setSafeContent {
+            Box(modifier = Modifier.widthIn(max = 600.dp).heightIn(max = 240.dp)) {
+                TimelineItemCircleView(
+                    state = CircleMessageState(
+                        button = CircleMessageState.Button.Play,
+                        progress = 0f,
+                        isPlaying = false,
+                        durationMs = 1_000,
+                        isExpanded = false,
+                        lastFrame = null,
+                        exoPlayer = null,
+                        eventSink = {},
+                    ),
+                    content = aTimelineItemCircleContent(),
+                )
+            }
+        }
+
+        val bounds = onNodeWithContentDescription(activity!!.getString(CommonStrings.screen_room_circle_message))
+            .getUnclippedBoundsInRoot()
+
+        assertThat((bounds.right - bounds.left).value).isAtMost(230f)
+        assertThat((bounds.bottom - bounds.top).value).isAtMost(230f)
+    }
+
+    @Test
+    fun `circle fits half the screen height inside a LazyColumn with unbounded item height`() = runAndroidComposeUiTest {
+        val landscapeConfiguration = Configuration(activity!!.resources.configuration).apply { screenHeightDp = 360 }
+        setSafeContent {
+            CompositionLocalProvider(LocalConfiguration provides landscapeConfiguration) {
+                LazyColumn(modifier = Modifier.widthIn(max = 600.dp)) {
+                    item {
+                        TimelineItemCircleView(
+                            state = CircleMessageState(
+                                button = CircleMessageState.Button.Play,
+                                progress = 0f,
+                                isPlaying = false,
+                                durationMs = 1_000,
+                                isExpanded = false,
+                                lastFrame = null,
+                                exoPlayer = null,
+                                eventSink = {},
+                            ),
+                            content = aTimelineItemCircleContent(),
+                        )
+                    }
+                }
+            }
+        }
+
+        val bounds = onNodeWithContentDescription(activity!!.getString(CommonStrings.screen_room_circle_message))
+            .getUnclippedBoundsInRoot()
+
+        assertThat((bounds.right - bounds.left).value).isAtMost(170f)
+        assertThat((bounds.bottom - bounds.top).value).isAtMost(170f)
     }
 
     @Test
