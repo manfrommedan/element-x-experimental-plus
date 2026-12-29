@@ -34,6 +34,7 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    val elementCallLocalVersion = providers.gradleProperty("elementCallLocalVersion").orNull
     repositories {
         exclusiveContent {
             forRepository {
@@ -68,6 +69,10 @@ dependencyResolutionManagement {
                 includeGroupByRegex("com\\.google\\.android.*")
                 includeGroupByRegex("com\\.google\\.gms.*")
                 includeGroupByRegex("com\\.google\\.testing\\.platform.*")
+                if (elementCallLocalVersion != null) {
+                    includeModule("com.google.ai.edge.litert", "litert")
+                    includeModule("com.google.ai.edge.litert", "litert-api")
+                }
             }
         }
         // Google's mirror of Maven Central, to avoid the HTTP 429 errors Maven Central returns when rate-limiting, in
@@ -113,7 +118,7 @@ dependencyResolutionManagement {
         // `publishToMavenLocal -PVERSION_NAME=0.1.0-local`, then build here with
         // `-PelementCallLocalVersion=0.1.0-local`. Absent without the property, so that everything
         // resolves for a contributor who has never built the library.
-        providers.gradleProperty("elementCallLocalVersion").orNull?.let { elementCallVersion ->
+        elementCallLocalVersion?.let { elementCallVersion ->
             logger.lifecycle("Note: resolving io.element.android:element-call-* $elementCallVersion from mavenLocal")
             mavenLocal {
                 content {

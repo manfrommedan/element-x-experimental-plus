@@ -3,6 +3,7 @@
 <!--- TOC -->
 
 * [Overview](#overview)
+* [Trying the native phone layout](#trying-the-native-phone-layout)
 * [Setting a custom base URL](#setting-a-custom-base-url)
 * [Why the application does not add the room path itself](#why-the-application-does-not-add-the-room-path-itself)
 * [Where the value is read](#where-the-value-is-read)
@@ -19,6 +20,88 @@ with no extra deployment, and the embedded copy is the one every user gets.
 Developers can point the application at another Element Call deployment instead — a local
 development server, a staging deployment, or a self-hosted one — with the **Element Call base URL**
 developer option.
+
+## Trying the native phone layout
+
+In **Labs**, enable both **Native calls (experimental)** and **Phone-style calls**, then place a
+voice call from a direct chat. The compact screen uses the existing native call controller. The
+camera button upgrades the same call to the standard video layout; the overflow button also opens
+the standard controls for features like screen sharing.
+
+**Face light** is available in native video calls: turn on your front camera and use the toggle at
+the side of the video. As in the web client, it illuminates your face using the display, rather
+than filtering the video. It is hidden when the front camera is off or the call is in
+picture-in-picture.
+
+The published native stack does not include the fork's virtual backgrounds, blur, or ringback.
+An experimental companion build adds native blur and the Arc and Glow backgrounds; see below.
+The native stack has its own ringback. Its phone layout switches between earpiece and
+speaker in one tap if those are the only outputs, otherwise it opens the native audio device
+picker. Bluetooth device selection is not the same as answering from a headset button or holding
+a call through Android Telecom.
+
+### Testing native blur and backgrounds
+
+The companion `element-call-android` branch `feature/native-camera-effects` is based on tag
+`v0.2.0`. Publish that branch locally with `./gradlew publishToMavenLocal
+-PVERSION_NAME=0.2.0-effects-local` and pass `-PelementCallLocalVersion=0.2.0-effects-local`
+when building Element X. The usual published dependency remains unchanged. This branch reuses the
+segmentation model and built-in background assets from the bundled Element Call Plus AAR; it does
+not load the WebView, change Rust, or download a model at runtime.
+
+The branch uses bundled LiteRT, not MediaPipe Tasks or its DataTransport logger. It runs the
+bundled selfie model locally and rejects a different model until its preprocessing and output
+contract have been reviewed. The temporary telemetry opt-in manifest entry is no longer needed.
+Verify final dependency resolution, manifest merge and network behavior in the release build.
+
+The pinned `element-call-android` 0.2.0 stack sends camera frames through
+`CameraVideoCapture` → `VideoFramePublisher` → `FfiLocalTrack.captureVideo`.
+`ownCameraFrames` is a copy for the local preview. The native media session also requires a
+`RustMatrixRtcLocalCamera`, so replacing that preview flow or wrapping the camera interface does
+not transform the transmitted video.
+
+With both devices in a native video call, open **Video effects** and choose **Blur background**,
+**Arc background**, **Glow background**, or a photo from Android's photo picker (with a document
+picker fallback on older devices). One worker
+processes frames before they reach the preview or outgoing track. An invalid mask drops the frame;
+it does not forward the unprocessed image. A valid mask can still misclassify parts of the room.
+The same controls are available with the camera on in the native pre-join lobby. This does not
+add a lobby to direct calls that normally start without one.
+Screen sharing bypasses the processor. Choose a photo for one call or choose **Save a photo for
+future calls** to keep a local copy. The native gallery holds up to 12 images, uses app-private
+storage excluded from backups, and does not read the web widget's storage. Removing the active
+saved image switches to blur instead of exposing the unprocessed camera feed.
+
+On the receiving device, check rapid effect toggles, both cameras, portrait and landscape,
+camera off/on, an unreadable photo, and hanging up then redialing while frames are processing.
+Also check screen sharing and PiP. Measure delivered frame rate and device heat during a sustained
+call on a low-end device before enabling effects in a release.
+
+### Native call parity checklist
+
+| Area | Where it stands | Before calling it ready |
+| --- | --- | --- |
+| Camera effects and preview | Native test branch; in-call and in the existing lobby, including Face Light. | Verify the actual received frames, including rotate, switch lens, PiP, denied permission, and a failed model. Measure dropped frames and heat on a low-end device. |
+| Personal backgrounds | Native branch has a per-call picker and a device-local gallery with explicit save and remove. No standalone settings preview yet. | Verify save, reopen, selection after app restart, delete active image and an unreadable import. Add a dedicated off-call preview without joining a call. |
+| Audio and tones | Native picker and existing ringback, decline and timeout. The local companion branch adds the fork's connect, reconnect and end cues for direct calls through the same call-audio renderer. Reconnect is a one-shot cue after 1.5 seconds; shorter interruptions are silent. | Verify no duplicate or late cues, route changes during ringing, and Bluetooth disconnect. Do not equate «ring sent» with Telegram's remote receive acknowledgement. |
+| Video and groups | Tap the small video to swap large and small views in a native direct call when both cameras are on. Drag still moves the small video. Group layout and Android PiP are unchanged. | Verify swap, drag, rotation, camera-off and screen share, and that Android PiP still shows the peer even when their video is small. |
+| System calling | No promised headset answer, hold or network busy signal. | Use Android Telecom only when the native stack can honor hold in both directions. Report remote busy only if Matrix actually provides that signal. |
+
+The incoming screen does not offer a camera-off answer until a call engine can guarantee it.
+The embedded widget does not understand the previous `startVideoMuted` URL parameter.
+
+The visual phases follow the controller: blue while setting up, green once media connects, amber
+while reconnecting. “Waiting for an answer” means the ring event was sent, not that a remote device
+acknowledged it. The rings around the avatar respond to the peer's audio, not the local microphone.
+
+To check on two Android devices, place and answer a direct voice call, then rotate the device,
+switch audio output, and minimise and reopen the call. The timer should start once media connects
+and keep the same elapsed time across layout changes. With microphone permission missing, or for
+video and group calls, the native path should use its standard screen.
+
+For incoming calls, answer or decline the same call on another Matrix device and check that this
+phone stops ringing without creating a missed-call notification. A second call during a conversation
+or connection attempt is reported locally as missed; this is not a network `BUSY` signal.
 
 ## Setting a custom base URL
 
