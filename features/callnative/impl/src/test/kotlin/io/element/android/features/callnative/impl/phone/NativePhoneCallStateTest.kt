@@ -43,13 +43,13 @@ class NativePhoneCallStateTest {
     }
 
     @Test
-    fun `timer uses the controller timestamp and returns to it after reconnecting`() {
+    fun `timer keeps the original controller timestamp throughout reconnection`() {
         val joined = CALL.copy(connectedAtElapsedMs = 5000L)
         val interrupted = joined.copy(interruptions = persistentListOf(ElementCallInterruption.OwnMedia))
 
         assertThat(joined.toNativePhoneCallState()?.connectedAtElapsedMs).isEqualTo(5000L)
         assertThat(interrupted.toNativePhoneCallState()?.status).isEqualTo(NativePhoneCallStatus.Reconnecting)
-        assertThat(interrupted.toNativePhoneCallState()?.connectedAtElapsedMs).isNull()
+        assertThat(interrupted.toNativePhoneCallState()?.connectedAtElapsedMs).isEqualTo(5000L)
         assertThat(interrupted.copy(interruptions = persistentListOf()).toNativePhoneCallState()?.connectedAtElapsedMs).isEqualTo(5000L)
     }
 
@@ -118,6 +118,16 @@ class NativePhoneCallStateTest {
         assertThat(call.copy(audioLevels = persistentMapOf("peer" to meter(Float.NaN))).toNativePhoneCallState()?.peerAudioLevel).isEqualTo(0f)
         val reconnecting = call.copy(interruptions = persistentListOf(ElementCallInterruption.OwnMedia))
         assertThat(reconnecting.toNativePhoneCallState()?.peerAudioLevel).isEqualTo(0f)
+    }
+
+    @Test
+    fun `voice glow clamps remote levels and ignores infinite values`() {
+        val peer = MatrixRtcTileRef(MatrixRtcTileId("peer", MatrixRtcTileKind.PERSON), PEER, isHero = false)
+        val call = CALL.copy(roster = MatrixRtcTileRoster(listOf(peer), emptyMap()))
+        for ((input, expected) in listOf(-0.2f to 0f, 1.5f to 1f, Float.POSITIVE_INFINITY to 0f, Float.NEGATIVE_INFINITY to 0f)) {
+            val snapshot = call.copy(audioLevels = persistentMapOf("peer" to meter(input)))
+            assertThat(snapshot.toNativePhoneCallState()?.peerAudioLevel).isEqualTo(expected)
+        }
     }
 
     @Test

@@ -34,6 +34,7 @@ import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.featureflag.api.callCustomizationEnabledFlow
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrixmedia.api.ImageLoaderHolder
@@ -180,7 +181,7 @@ class DefaultActiveCallManager(
                 // The ring lifetime must not depend on loading a profile or building its notification.
                 launch {
                     setUpCoil(notificationData.sessionId)
-                    val phoneStyleIncoming = featureFlagService.isFeatureEnabled(FeatureFlags.PhoneIncomingCall)
+                    val phoneStyleIncoming = featureFlagService.callCustomizationEnabledFlow(FeatureFlags.PhoneIncomingCall).first()
                     if (phoneStyleIncoming && appForegroundStateService.isInForeground.value && isScreenOnAndUnlocked()) {
                         mutex.withLock {
                             if (canAnswerIncomingCall(notificationData, allowUntracked = false)) launchIncomingCallScreen(notificationData)

@@ -19,6 +19,8 @@ import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.test.FakeElementCallController
 import io.element.android.call.ui.ElementCallActivity
 import io.element.android.features.call.api.CallData
+import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_ROOM_ID_2
@@ -42,6 +44,19 @@ import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultNativeCallEntryPointTest : RobolectricTest() {
+    @Test
+    fun `standard native calls forward existing permission immediately and time out without the Plus toast`() = runTest {
+        grantMicrophonePermission()
+        val controller = FakeElementCallController()
+        createEntryPoint(controller, nativePlus = false).startCall(A_CALL_DATA)
+        runCurrent()
+
+        assertThat(controller.microphonePermissionAnswers).containsExactly(true)
+        advanceTimeBy(6.seconds)
+        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
+        assertThat(ShadowToast.getTextOfLatestToast()).isNull()
+    }
+
     @Test
     fun `starting a call answers the microphone permission the app already holds`() = runTest {
         grantMicrophonePermission()
@@ -292,10 +307,12 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         sessionCanBeRestored: Boolean = true,
         roomInfo: RoomInfo? = aRoomInfo(isDm = false),
         controllers: ElementCallControllers = FakeElementCallControllers(controller.takeIf { sessionCanBeRestored }),
+        nativePlus: Boolean = true,
     ) = DefaultNativeCallEntryPoint(
         context = InstrumentationRegistry.getInstrumentation().targetContext as Application,
         controllers = controllers,
         appCoroutineScope = this,
+        featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.NativeCallPlus.key to nativePlus)),
         matrixClientProvider = FakeMatrixClientProvider {
             Result.success(
                 FakeMatrixClient().apply {

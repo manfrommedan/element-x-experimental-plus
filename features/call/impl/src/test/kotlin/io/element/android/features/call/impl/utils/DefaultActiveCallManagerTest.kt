@@ -17,6 +17,9 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.features.call.api.CallData
 import io.element.android.features.call.impl.notifications.RingingCallNotificationCreator
 import io.element.android.features.call.impl.notifications.aCallNotificationData
+import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
@@ -86,6 +89,26 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
 
         assertThat(manager.activeWakeLock?.isHeld).isTrue()
         verify { notificationManagerCompat.notify(notificationId, any()) }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `standard native calls use a notification in foreground even with phone style saved`() = runTest {
+        setupShadowPowerManager()
+        val notifications = mockk<NotificationManagerCompat>(relaxed = true)
+        val flags = FakeFeatureFlagService()
+        flags.setFeatureEnabled(FeatureFlags.NativeCall, true)
+        flags.setFeatureEnabled(FeatureFlags.PhoneIncomingCall, true)
+        val manager = createActiveCallManager(
+            notificationManagerCompat = notifications,
+            appForegroundStateService = FakeAppForegroundStateService(initialForegroundValue = true),
+            featureFlagService = flags,
+        )
+
+        manager.registerIncomingCall(aCallNotificationData())
+        runCurrent()
+
+        verify(exactly = 1) { notifications.notify(notificationId, any()) }
     }
 
     @Test
@@ -651,8 +674,7 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
         // the call screen is launched directly instead. Default to background so these
         // tests exercise the notification path.
         appForegroundStateService: FakeAppForegroundStateService = FakeAppForegroundStateService(initialForegroundValue = false),
-        featureFlagService: io.element.android.libraries.featureflag.api.FeatureFlagService =
-            io.element.android.libraries.featureflag.test.FakeFeatureFlagService(),
+        featureFlagService: FeatureFlagService = FakeFeatureFlagService(),
     ) = DefaultActiveCallManager(
         context = InstrumentationRegistry.getInstrumentation().targetContext,
         coroutineScope = backgroundScope,

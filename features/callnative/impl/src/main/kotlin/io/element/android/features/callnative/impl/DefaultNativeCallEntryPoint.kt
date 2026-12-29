@@ -25,6 +25,8 @@ import io.element.android.libraries.androidutils.system.toast
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.di.annotations.ApplicationContext
+import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -34,7 +36,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import kotlin.time.Duration.Companion.seconds
 
-private val CALL_START_TIMEOUT = 8.seconds
+private val CALL_STATE_TIMEOUT = 5.seconds
+private val PLUS_START_TIMEOUT = 8.seconds
 
 /**
  * Starts a call on the native MatrixRTC stack.
@@ -50,16 +53,23 @@ class DefaultNativeCallEntryPoint(
     private val controllers: ElementCallControllers,
     @AppCoroutineScope private val appCoroutineScope: CoroutineScope,
     private val matrixClientProvider: MatrixClientProvider,
+    private val featureFlagService: FeatureFlagService,
 ) : NativeCallEntryPoint {
     private val startingCall = Mutex()
 
     override fun startCall(callData: CallData) {
         appCoroutineScope.launch {
+            // Neither implementation can guarantee a camera-off video answer.
+            if (callData.startVideoMuted && !callData.isAudioCall) return@launch
+            if (!featureFlagService.isFeatureEnabled(FeatureFlags.NativeCallPlus)) {
+                startStandardCall(callData)
+                return@launch
+            }
             // Do not queue taps: a queued second request must not dial once the first one ends.
             if (!startingCall.tryLock()) return@launch
             try {
                 val handled = runCatchingExceptions {
-                    withTimeoutOrNull(CALL_START_TIMEOUT) { startOrResume(callData) } == true
+                    withTimeoutOrNull(PLUS_START_TIMEOUT) { startOrResumePlusCall(callData) } == true
                 }.onFailure {
                     Timber.w("NativeCall: failed to open the call (${it.javaClass.simpleName})")
                 }.getOrDefault(false)
@@ -70,9 +80,27 @@ class DefaultNativeCallEntryPoint(
         }
     }
 
-    private suspend fun startOrResume(callData: CallData): Boolean {
-        // This library has no public option to start an incoming video call with the camera off.
-        if (callData.startVideoMuted && !callData.isAudioCall) return false
+    // Keep the upstream launch order, including notification answers before the Activity exists.
+    private suspend fun startStandardCall(callData: CallData) {
+        val controller = controllers.getOrBuild(callData.sessionId) ?: return
+        controller.startCall(callData.toNativeRequest())
+        if (hasMicrophonePermission()) controller.setMicrophonePermissionGranted(true)
+        if (withTimeoutOrNull(CALL_STATE_TIMEOUT) { controller.state.first { it != null } } != null) {
+            ElementCallActivity.start(context)
+        } else {
+            Timber.w("NativeCall: no call state after $CALL_STATE_TIMEOUT, not opening the call screen")
+        }
+    }
+
+    private suspend fun CallData.toNativeRequest() = ElementCallData(
+        roomId = RoomId(roomId.value),
+        intent = if (isAudioCall) MatrixRtcCallIntent.AUDIO else MatrixRtcCallIntent.VIDEO,
+        // An answer must not ring the other side back, regardless of the presentation mode.
+        isStartingCall = notifyEventId == null,
+        isDm = isDm(this),
+    )
+
+    private suspend fun startOrResumePlusCall(callData: CallData): Boolean {
         val running = controllers.withRunningCall()
         val roomId = RoomId(callData.roomId.value)
         if (running != null) {
@@ -95,13 +123,7 @@ class DefaultNativeCallEntryPoint(
         }
 
         val controller = controllers.getOrBuild(callData.sessionId) ?: return false
-        val request = ElementCallData(
-            roomId = roomId,
-            intent = if (callData.isAudioCall) MatrixRtcCallIntent.AUDIO else MatrixRtcCallIntent.VIDEO,
-            // Answering a ring is a join, even if the caller left before we reached the room.
-            isStartingCall = callData.notifyEventId == null,
-            isDm = isDm(callData),
-        )
+        val request = callData.toNativeRequest().withNativePlus()
         controller.startCall(request)
         // startCall dispatches asynchronously. The previous lobby can still be in the state flow
         // while it closes, so neither the permission nor the Activity may target the first non-null value.

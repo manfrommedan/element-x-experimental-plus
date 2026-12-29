@@ -19,22 +19,33 @@ import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import kotlinx.collections.immutable.persistentListOf
 
-internal class NativePhoneCallStatePreviewProvider : PreviewParameterProvider<NativePhoneCallState> {
-    override val values = NativePhoneCallStatus.entries.asSequence().map(::previewState)
+internal data class PhoneCallScenario(
+    val state: NativePhoneCallState,
+    val headset: Boolean = false,
+    val muted: Boolean = false,
+    val cameraRefused: Boolean = false,
+)
+
+internal class PhoneCallScenarioPreviewParam : PreviewParameterProvider<PhoneCallScenario> {
+    override val values = NativePhoneCallStatus.entries.asSequence().map { PhoneCallScenario(previewState(it)) } +
+        PhoneCallScenario(previewState(NativePhoneCallStatus.Connected), headset = true, muted = true, cameraRefused = true)
 }
 
 @PreviewsDayNight
 @Composable
-internal fun NativePhoneCallScreenPreview(@PreviewParameter(NativePhoneCallStatePreviewProvider::class) state: NativePhoneCallState) {
+internal fun NativePhoneCallScreenPreview(@PreviewParameter(PhoneCallScenarioPreviewParam::class) scenario: PhoneCallScenario) {
+    val headset = scenario.headset
     ElementPreview {
         ElementTheme(theme = Theme.Dark, applySystemBarsUpdate = false) {
             val earpiece = CallAudioDevice(id = 1, type = CallAudioDeviceType.EARPIECE, productName = "")
+            val speaker = CallAudioDevice(id = 2, type = CallAudioDeviceType.SPEAKER, productName = null)
+            val bluetooth = CallAudioDevice(id = 3, type = CallAudioDeviceType.BLUETOOTH, productName = "Wireless headset")
             NativePhoneCallScreen(
-                state = state,
-                audioDevices = persistentListOf(earpiece),
-                selectedAudioDevice = earpiece,
-                isMicrophoneMuted = false,
-                isCameraPermissionRefused = false,
+                state = scenario.state,
+                audioDevices = if (headset) persistentListOf(bluetooth, earpiece, speaker) else persistentListOf(earpiece, speaker),
+                selectedAudioDevice = if (headset) bluetooth else earpiece,
+                isMicrophoneMuted = scenario.muted,
+                isCameraPermissionRefused = scenario.cameraRefused,
                 onToggleMicrophone = {},
                 onSelectAudioDevice = {},
                 onEnableCamera = {},
@@ -49,13 +60,13 @@ internal fun NativePhoneCallScreenPreview(@PreviewParameter(NativePhoneCallState
 @Preview(name = "Landscape", widthDp = 760, heightDp = 380)
 @Composable
 internal fun NativePhoneCallScreenLandscapePreview() {
-    NativePhoneCallScreenPreview(previewState(NativePhoneCallStatus.Connected))
+    NativePhoneCallScreenPreview(PhoneCallScenario(previewState(NativePhoneCallStatus.Connected)))
 }
 
 @Preview(name = "Compact portrait, large text", widthDp = 320, heightDp = 560, fontScale = 1.5f)
 @Composable
 internal fun NativePhoneCallScreenCompactPreview() {
-    NativePhoneCallScreenPreview(previewState(NativePhoneCallStatus.Reconnecting).copy(connectedAtElapsedMs = 0L))
+    NativePhoneCallScreenPreview(PhoneCallScenario(previewState(NativePhoneCallStatus.Reconnecting)))
 }
 
 private fun previewState(status: NativePhoneCallStatus) = NativePhoneCallState(
@@ -63,6 +74,6 @@ private fun previewState(status: NativePhoneCallStatus) = NativePhoneCallState(
     displayName = "Alice",
     avatarUrl = null,
     status = status,
-    connectedAtElapsedMs = 0L.takeIf { status == NativePhoneCallStatus.Connected },
+    connectedAtElapsedMs = 0L.takeIf { status == NativePhoneCallStatus.Connected || status == NativePhoneCallStatus.Reconnecting },
     peerAudioLevel = if (status == NativePhoneCallStatus.Connected) 0.6f else 0f,
 )

@@ -23,29 +23,51 @@ developer option.
 
 ## Trying the native phone layout
 
-In **Labs**, enable both **Native calls (experimental)** and **Phone-style calls**, then place a
+In **Labs**, enable **Native calls (experimental)** and **Native+**, then place a
 voice call from a direct chat. The compact screen uses the existing native call controller. The
 labelled controls sit at the bottom in portrait when space allows, and the connection state is
 shown alongside the elapsed time. The camera button upgrades the same call to the standard video
 layout; the overflow button also opens the standard controls for features like screen sharing.
 
-**Face light** is available in native video calls: turn on your front camera and use the toggle at
+**Native+** is off by default. With native calls enabled and Native+ off, the standard call UI,
+incoming notification, lock-screen behaviour and room actions take precedence over saved custom
+call preferences. Switching Native+ back on restores those preferences. Web calls are unaffected.
+With the companion below, each new call reads Native+ once, so changing Labs cannot remove a
+background mid-call.
+
+With **Phone-style incoming calls** enabled, the Native+ ringing screen and the direct voice
+screen share a pulsing background. Once connected, the glow follows the other person's audio.
+This is a local UI effect, separate from the camera effects sent over MatrixRTC.
+For a foreground ring, check the selected ringtone and Silent mode. Answer, decline and answer
+on another device while the tone is loading: the ringtone must not start after the ring ends.
+For a notification-launched screen, Android's notification channel owns the ringtone.
+
+**Face light** is available in Native+ video calls: turn on your front camera and use the toggle at
 the side of the video. As in the web client, it illuminates your face using the display, rather
 than filtering the video. It is hidden when the front camera is off or the call is in
 picture-in-picture.
 
-The published native stack does not include the fork's virtual backgrounds, blur, or ringback.
-An experimental companion build adds native blur and the Arc and Glow backgrounds; see below.
+The published native stack does not include the fork's virtual backgrounds or blur.
+The companion adds native blur and the Arc and Glow backgrounds; see below.
 The native stack has its own ringback. Its phone layout switches between earpiece and
 speaker in one tap if those are the only outputs, otherwise it opens the native audio device
 picker. Bluetooth device selection is not the same as answering from a headset button or holding
-a call through Android Telecom.
+a call through Android Telecom. On Android 9–11 (API 28–30), use a classic Bluetooth headset with
+a hands-free call profile, not an A2DP-only speaker. Native+ waits for SCO confirmation; if the
+headset never answers, the companion falls back to a non-Bluetooth output after five seconds.
+Test hanging up and switching to the speaker during negotiation, then check the microphone and
+playback on a second call. On Android 12 and later, test both Bluetooth SCO and LE Audio
+headsets exposed by Android as communication devices. Select the speaker manually, connect an
+unrelated device, switch back to the headset, enable the camera and disconnect the headset.
+Compare the highlighted route with the actual audio, and check the proximity sensor each time.
+Verify that denying camera permission leaves audio running, and that granting it in Settings
+does not transmit video until the camera is requested again.
 
 ### Testing native blur and backgrounds
 
 The companion `element-call-android` branch `feature/native-camera-effects` is based on tag
 `v0.2.0`. Publish that branch locally with `./gradlew publishToMavenLocal
--PVERSION_NAME=0.2.0-effects-local` and pass `-PelementCallLocalVersion=0.2.0-effects-local`
+-PVERSION_NAME=0.2.0-effects-local` and pass `-PelementCallLocalVersion=0.2.0-effects-local -PelementCallNativePlus=true`
 when building Element X. The usual published dependency remains unchanged. This branch reuses the
 segmentation model and built-in background assets from the bundled Element Call Plus AAR; it does
 not load the WebView, change Rust, or download a model at runtime.

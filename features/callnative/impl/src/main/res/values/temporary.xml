@@ -18,6 +18,8 @@
     <string name="a11y_native_phone_call_audio_output_android">"Audio output"</string>
     <string name="screen_native_phone_call_earpiece_android">"Earpiece"</string>
     <string name="screen_native_phone_call_speaker_android">"Speaker"</string>
+    <string name="screen_native_phone_call_bluetooth_android">"Bluetooth"</string>
+    <string name="screen_native_phone_call_headset_android">"Headset"</string>
     <string name="a11y_native_phone_call_enable_camera_android">"Turn on camera"</string>
     <string name="a11y_native_call_face_light_android">"Face light"</string>
     <string name="screen_native_phone_call_camera_permission_android">"Camera permission is off. You can enable it in Android Settings."</string>

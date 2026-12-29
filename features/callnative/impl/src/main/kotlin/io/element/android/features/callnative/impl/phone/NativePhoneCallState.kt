@@ -82,7 +82,7 @@ internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState?
         displayName = peer?.displayName ?: roomName ?: peerId?.value,
         avatarUrl = peer?.avatarUrl,
         status = status,
-        connectedAtElapsedMs = connectedAtElapsedMs.takeIf { status == NativePhoneCallStatus.Connected },
+        connectedAtElapsedMs = connectedAtElapsedMs.takeIf { connection == ElementCallConnection.Connected },
         peerAudioLevel = audioLevel,
     )
 }

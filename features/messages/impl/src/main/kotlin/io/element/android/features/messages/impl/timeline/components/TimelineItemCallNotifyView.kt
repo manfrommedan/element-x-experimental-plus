@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -88,9 +87,13 @@ internal fun TimelineItemCallNotifyView(
             val isAudio = content.callIntent == CallIntent.AUDIO
             val baseLabel = getTextRes(timelineRoomInfo, state)
             val summaryStore = LocalCallSummaryStore.current
-            val summary by produceState<CallSummary?>(null, event.eventId, summaryStore) {
-                val eventId = event.eventId ?: return@produceState
-                summaryStore?.observe(eventId)?.collect { value = it }
+            val eventId = event.eventId
+            val summary = if (summaryStore != null && eventId != null) {
+                produceState<CallSummary?>(null, eventId, summaryStore) {
+                    summaryStore.observe(eventId).collect { value = it }
+                }.value
+            } else {
+                null
             }
             val labelRes = when (summary) {
                 CallSummary.NoAnswer -> CommonStrings.common_call_no_answer
@@ -102,7 +105,7 @@ internal fun TimelineItemCallNotifyView(
                 }
             }
             val labelText = if (summary is CallSummary.Connected) {
-                stringResource(labelRes, formatCallDuration((summary as CallSummary.Connected).durationSeconds))
+                stringResource(labelRes, formatCallDuration(summary.durationSeconds))
             } else {
                 stringResource(labelRes)
             }

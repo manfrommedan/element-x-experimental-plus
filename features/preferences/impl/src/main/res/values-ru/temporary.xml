@@ -11,6 +11,7 @@
     <string name="screen_labs_section_calls">"Звонки"</string>
     <string name="screen_labs_section_upstream">"Element Labs"</string>
     <!-- Labs-тумблер: голосовой звонок один на один в стиле телефона. -->
+    <string name="screen_labs_native_plus_description_android">"Телефонная панель и подсветка лица в нативных звонках. В совместимых сборках также доступны фоны, смена видеоплиток и звуки звонка."</string>
     <string name="screen_labs_enable_phone_voice_layout">"Классический стиль голосовых звонков"</string>
     <string name="screen_labs_enable_phone_voice_layout_description">"Телефонный стиль для голосовых звонков 1:1."</string>
     <string name="screen_labs_enable_video_notes">"Видеосообщения"</string>

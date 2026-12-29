@@ -73,6 +73,14 @@ enum class FeatureFlags(
         isFinished = false,
         isInLabs = true,
     ),
+    NativeCallPlus(
+        key = "feature.native_call_plus",
+        title = "Native+",
+        description = "Phone controls and face light in native calls. Compatible builds also add backgrounds, video swapping and call sounds.",
+        defaultValue = { false },
+        isFinished = false,
+        isInLabs = true,
+    ),
     Threads(
         key = "feature.thread_timeline",
         title = "Threads",

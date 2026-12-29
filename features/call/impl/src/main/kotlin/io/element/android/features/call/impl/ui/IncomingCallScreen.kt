@@ -19,9 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
@@ -30,16 +33,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.call.impl.R
 import io.element.android.features.call.impl.notifications.CallNotificationData
+import io.element.android.libraries.designsystem.background.CallBackground
 import io.element.android.libraries.designsystem.background.OnboardingBackground
 import io.element.android.libraries.designsystem.components.avatar.Avatar
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
@@ -61,18 +67,25 @@ internal fun IncomingCallScreen(
     onCancel: () -> Unit,
     onAnswerWithoutCamera: ((CallNotificationData) -> Unit)?,
     phoneStyleIncomingCall: Boolean = false,
+    nativePlus: Boolean = false,
 ) {
-    OnboardingBackground()
+    if (nativePlus) {
+        CallBackground(peerId = notificationData.senderId.value, accent = ElementTheme.colors.bgAccentRest, isRinging = true)
+    } else {
+        OnboardingBackground()
+    }
+    val compact = nativePlus && LocalConfiguration.current.screenHeightDp < 500
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(if (nativePlus) Modifier.safeDrawingPadding() else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Bottom
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 124.dp)
-                .weight(1f),
+            modifier = Modifier.fillMaxWidth().weight(1f)
+                .then(if (nativePlus) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = 20.dp)
+                .padding(top = if (nativePlus) 12.dp else 124.dp),
+            verticalArrangement = if (nativePlus) Arrangement.Center else Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Avatar(
@@ -83,8 +96,9 @@ internal fun IncomingCallScreen(
                     size = AvatarSize.IncomingCall,
                 ),
                 avatarType = AvatarType.User,
+                forcedAvatarSize = if (compact) 64.dp else null,
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(if (compact) 8.dp else 24.dp))
             Text(
                 text = notificationData.senderName ?: notificationData.senderId.value,
                 style = ElementTheme.typography.fontHeadingMdBold,
@@ -114,8 +128,8 @@ internal fun IncomingCallScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
         Row(
-            modifier = Modifier.padding(bottom = 64.dp),
-            horizontalArrangement = Arrangement.spacedBy(48.dp),
+            modifier = Modifier.padding(bottom = if (compact) 8.dp else 64.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (nativePlus) 24.dp else 48.dp),
         ) {
             ActionButton(
                 size = 64.dp,
@@ -206,16 +220,25 @@ private fun ActionButton(
     }
 }
 
+internal data class IncomingCallScenario(val data: CallNotificationData, val nativePlus: Boolean)
+
+internal class IncomingCallScenarioPreviewParam : PreviewParameterProvider<IncomingCallScenario> {
+    override val values = sequenceOf(false, true).flatMap { nativePlus ->
+        CallNotificationDataPreviewParam().values.map { IncomingCallScenario(it, nativePlus) }
+    }
+}
+
 @PreviewsDayNight
 @Composable
 internal fun IncomingCallScreenPreview(
-    @PreviewParameter(CallNotificationDataPreviewParam::class) state: CallNotificationData,
+    @PreviewParameter(IncomingCallScenarioPreviewParam::class) scenario: IncomingCallScenario,
 ) = ElementPreview {
     IncomingCallScreen(
-        notificationData = state,
+        notificationData = scenario.data,
         onAnswer = {},
         onCancel = {},
-        onAnswerWithoutCamera = {},
-        phoneStyleIncomingCall = true,
+        onAnswerWithoutCamera = null,
+        phoneStyleIncomingCall = scenario.nativePlus,
+        nativePlus = scenario.nativePlus,
     )
 }

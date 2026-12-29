@@ -13,6 +13,12 @@ plugins {
 
 android {
     namespace = "io.element.android.features.callnative.impl"
+    // Keep the published 0.2.0 API usable without referencing the fork's call data.
+    val nativePlusApi = providers.gradleProperty("elementCallNativePlus").orNull?.toBooleanStrict() ?: false
+    require(!nativePlusApi || !providers.gradleProperty("elementCallLocalVersion").orNull.isNullOrBlank()) {
+        "elementCallNativePlus requires elementCallLocalVersion pointing to the Native+ companion."
+    }
+    sourceSets.getByName("main").kotlin.srcDir(if (nativePlusApi) "src/nativePlus/kotlin" else "src/upstream/kotlin")
 }
 
 setupDependencyInjection(generateNodeFactories = false)
@@ -54,6 +60,7 @@ dependencies {
 
     testCommonDependencies(libs)
     testImplementation(libs.element.call.test)
+    testImplementation(projects.libraries.featureflag.test)
     testImplementation(projects.features.call.test)
     testImplementation(projects.libraries.matrix.test)
     testImplementation(projects.services.appnavstate.test)

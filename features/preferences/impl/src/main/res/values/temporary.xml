@@ -8,6 +8,7 @@
 
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Labs toggle: phone-style 1:1 voice call layout. -->
+    <string name="screen_labs_native_plus_description_android">"Adds phone controls and face light to native calls. Compatible builds also include backgrounds, video swapping and call sounds."</string>
     <string name="screen_labs_enable_phone_voice_layout">"Phone-style voice calls"</string>
     <string name="screen_labs_enable_phone_voice_layout_description">"Use a classic phone-style layout for 1:1 voice calls."</string>
     <string name="screen_labs_enable_video_notes">"Video notes"</string>

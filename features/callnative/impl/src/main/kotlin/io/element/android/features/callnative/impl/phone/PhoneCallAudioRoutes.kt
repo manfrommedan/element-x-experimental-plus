@@ -10,6 +10,10 @@ package io.element.android.features.callnative.impl.phone
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
 
+// The platform publishes the route and available devices independently during hot-plug.
+internal fun List<CallAudioDevice>.currentRoute(selected: CallAudioDevice?): CallAudioDevice? =
+    selected?.let { route -> singleOrNull { it.id == route.id && it.type == route.type } }
+
 /**
  * A shortcut only when we know these are the two built-in routes. In all other cases show the
  * native picker, so a connected or newly discovered headset is never silently bypassed.

@@ -14,6 +14,35 @@ import org.junit.Test
 
 class PhoneCallAudioRoutesTest {
     @Test
+    fun `two headsets with the same name are distinct and a disconnected one is not silently replaced`() {
+        val first = CallAudioDevice(3, CallAudioDeviceType.BLUETOOTH, "Headset")
+        val second = first.copy(id = 4)
+        val devices = listOf(first, second, EARPIECE, SPEAKER)
+        assertThat(devices.currentRoute(second)).isEqualTo(second)
+        assertThat((devices - second).currentRoute(second)).isNull()
+        assertThat(builtInAudioToggleTarget(devices, second)).isNull()
+    }
+
+    @Test
+    fun `waiting for route confirmation never guesses the speaker or a headset`() {
+        val headset = CallAudioDevice(3, CallAudioDeviceType.BLUETOOTH, null)
+        val devices = listOf(headset, SPEAKER)
+        assertThat(devices.currentRoute(null)).isNull()
+        assertThat(builtInAudioToggleTarget(devices, null)).isNull()
+        assertThat(listOf(headset, headset).currentRoute(headset)).isNull()
+    }
+
+    @Test
+    fun `hot plug uses the current name and never treats a recycled id as the same route`() {
+        val headset = CallAudioDevice(3, CallAudioDeviceType.BLUETOOTH, null)
+        val named = headset.copy(productName = "Headset")
+        val devices = listOf(EARPIECE, SPEAKER, named)
+        assertThat(devices.currentRoute(headset)).isEqualTo(named)
+        assertThat(devices.currentRoute(headset.copy(type = CallAudioDeviceType.WIRED_HEADSET))).isNull()
+        assertThat(listOf(EARPIECE, SPEAKER).currentRoute(headset)).isNull()
+    }
+
+    @Test
     fun `tap toggles both ways if only the built-in routes are available`() {
         val devices = listOf(EARPIECE, SPEAKER)
         assertThat(builtInAudioToggleTarget(devices, EARPIECE)).isEqualTo(SPEAKER)

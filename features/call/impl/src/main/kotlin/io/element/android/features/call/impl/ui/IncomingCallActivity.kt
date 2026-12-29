@@ -13,9 +13,10 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.content.IntentCompat
 import androidx.core.content.getSystemService
+import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import dev.zacsweers.metro.Inject
 import io.element.android.compound.colors.SemanticColorsLightDark
@@ -37,14 +39,22 @@ import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.designsystem.theme.ElementThemeApp
 import io.element.android.libraries.di.annotations.AppCoroutineScope
+import io.element.android.libraries.featureflag.api.CallCustomization
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.featureflag.api.callCustomizationFlow
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
+import io.element.android.libraries.preferences.api.store.NotificationSound
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
@@ -73,13 +83,13 @@ class IncomingCallActivity : AppCompatActivity() {
         const val EXTRA_ANSWER_IMMEDIATELY = "EXTRA_ANSWER_IMMEDIATELY"
     }
 
-    private var ringtonePlayer: MediaPlayer? = null
+    private var ringtoneJob: Job? = null
     private var displayedRing: CallNotificationData? = null
     private var didAnswer = false
 
     // When the AnswerCallOnLockScreen flag is on, answering does not dismiss the keyguard,
     // so the call opens over the lock screen without forcing an unlock.
-    private var answerWithoutUnlocking = false
+    private var answerWithoutUnlocking = true
 
     @Inject
     lateinit var elementCallEntryPoint: ElementCallEntryPoint
@@ -107,8 +117,9 @@ class IncomingCallActivity : AppCompatActivity() {
 
         bindings<CallBindings>().inject(this)
 
-        featureFlagService.isFeatureEnabledFlow(FeatureFlags.AnswerCallOnLockScreen)
-            .onEach { answerWithoutUnlocking = it }
+        featureFlagService.callCustomizationFlow(FeatureFlags.AnswerCallOnLockScreen)
+            // Upstream never asks Android to dismiss the keyguard.
+            .onEach { answerWithoutUnlocking = it != CallCustomization.Disabled }
             .launchIn(lifecycleScope)
 
         // Set flags so it can be displayed in the lock screen
@@ -124,14 +135,14 @@ class IncomingCallActivity : AppCompatActivity() {
         val notificationData = intent?.ringingNotification()
         if (notificationData != null && activeCallManager.canAnswerIncomingCall(notificationData, allowUntracked = false)) {
             displayedRing = notificationData
-            if (intent?.getBooleanExtra(EXTRA_PLAY_RINGTONE, false) == true) startRingtone()
+            if (intent?.getBooleanExtra(EXTRA_PLAY_RINGTONE, false) == true) startRingtone(notificationData)
             setContent {
                 val colors by remember {
                     enterpriseService.semanticColorsFlow(sessionId = notificationData.sessionId)
                 }.collectAsState(SemanticColorsLightDark.default)
-                val phoneStyleIncomingCall by featureFlagService
-                    .isFeatureEnabledFlow(FeatureFlags.PhoneIncomingCall)
-                    .collectAsState(initial = true)
+                val incomingStyle by remember {
+                    featureFlagService.callCustomizationFlow(FeatureFlags.PhoneIncomingCall)
+                }.collectAsState(initial = CallCustomization.StandardNative)
                 ElementThemeApp(
                     appPreferencesStore = appPreferencesStore,
                     featureFlagService = featureFlagService,
@@ -145,7 +156,8 @@ class IncomingCallActivity : AppCompatActivity() {
                         onCancel = { onCancel(notificationData) },
                         // Neither bundled stack currently honours a camera-off request on answer.
                         onAnswerWithoutCamera = null,
-                        phoneStyleIncomingCall = phoneStyleIncomingCall,
+                        phoneStyleIncomingCall = incomingStyle.isEnabled,
+                        nativePlus = incomingStyle == CallCustomization.NativePlus,
                     )
                 }
             }
@@ -157,7 +169,10 @@ class IncomingCallActivity : AppCompatActivity() {
 
         activeCallManager.activeCall
             .filter { it?.ringingNotification()?.matchesRing(notificationData) != true }
-            .onEach { finish() }
+            .onEach {
+                stopRingtone()
+                finish()
+            }
             .launchIn(lifecycleScope)
     }
 
@@ -229,42 +244,54 @@ class IncomingCallActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun startRingtone() {
-        if (ringtonePlayer != null) return
-        // Respect the ringer: stay quiet on silent/vibrate, like a normal phone call.
-        val audioManager = getSystemService<AudioManager>()
-        if (audioManager?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_RINGTONE)
-            ?: return
-        // The resolved ringtone can be unplayable - e.g. a custom MIUI ringtone backed by
-        // another app's private file we are not allowed to read (EACCES). A ringtone that
-        // fails to start must not crash the incoming-call screen, so build the player
-        // defensively and stay silent on any failure.
-        val player = MediaPlayer()
-        try {
-            player.setDataSource(this, uri)
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            player.isLooping = true
-            player.setOnErrorListener { _, _, _ -> true }
-            player.prepare()
-            player.start()
-            ringtonePlayer = player
-        } catch (e: Exception) {
-            player.release()
-            Timber.w(e, "Unable to play incoming call ringtone")
+    private fun startRingtone(ring: CallNotificationData) {
+        if (ringtoneJob?.isActive == true) return
+        ringtoneJob = lifecycleScope.launch {
+            runCatchingExceptions {
+                val audio = getSystemService<AudioManager>() ?: return@launch
+                if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return@launch
+                val style = featureFlagService.callCustomizationFlow(FeatureFlags.PhoneIncomingCall).first()
+                if (!style.isEnabled) return@launch
+                val uri = if (style == CallCustomization.NativePlus) preferredRingtone() else Settings.System.DEFAULT_RINGTONE_URI
+                if (uri == null) return@launch
+                val player = MediaPlayer()
+                try {
+                    // A content provider can be slow. Never prepare on the thread drawing the answer controls.
+                    withContext(Dispatchers.IO) {
+                        player.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        player.setDataSource(this@IncomingCallActivity, uri)
+                        player.isLooping = true
+                        player.prepare()
+                    }
+                    if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || !activeCallManager.canAnswerIncomingCall(ring, false)) return@launch
+                    player.setOnErrorListener { _, _, _ ->
+                        stopRingtone()
+                        true
+                    }
+                    player.start()
+                    awaitCancellation()
+                } finally {
+                    player.release()
+                }
+            }.onFailure {
+                Timber.w("Unable to play incoming call ringtone: %s", it.javaClass.simpleName)
+            }
         }
     }
 
+    private suspend fun preferredRingtone(): Uri? = when (val sound = appPreferencesStore.getCallRingtoneFlow().first()) {
+        NotificationSound.Silent -> null
+        is NotificationSound.Custom -> sound.uri.toUri()
+        else -> Settings.System.DEFAULT_RINGTONE_URI
+    }
+
     private fun stopRingtone() {
-        ringtonePlayer?.runCatchingExceptions {
-            stop()
-            release()
-        }
-        ringtonePlayer = null
+        ringtoneJob?.cancel()
+        ringtoneJob = null
     }
 }

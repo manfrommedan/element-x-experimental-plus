@@ -91,6 +91,8 @@ class LabsPresenter(
         val byKey = uiModels.associateBy { it.key }
         // Categorise each feature; anything not categorised falls into the upstream Labs bucket.
         val callsKeys = setOf(
+            FeatureFlags.NativeCall.key,
+            FeatureFlags.NativeCallPlus.key,
             FeatureFlags.PhoneVoiceLayout.key,
             FeatureFlags.PhoneIncomingCall.key,
             FeatureFlags.RoomListCallShortcut.key,
@@ -179,6 +181,7 @@ class LabsPresenter(
                     FeatureFlags.Knock -> stringProvider.getString(R.string.screen_labs_enable_knocking_description)
                     FeatureFlags.BuiltInPush -> stringProvider.getString(R.string.screen_labs_enable_builtin_push_description)
                     FeatureFlags.NativeCall -> stringProvider.getString(R.string.screen_labs_enable_native_calls_description_android)
+                    FeatureFlags.NativeCallPlus -> stringProvider.getString(R.string.screen_labs_native_plus_description_android)
                     else -> enabledFeature.feature.description
                 }
                 val icon = when (enabledFeature.feature) {
@@ -196,7 +199,7 @@ class LabsPresenter(
                     FeatureFlags.SendGalleryMessages -> CompoundIcons.Image()
                     FeatureFlags.Knock -> CompoundIcons.AskToJoin()
                     FeatureFlags.BuiltInPush -> CompoundIcons.NotificationsSolid()
-                    FeatureFlags.NativeCall -> CompoundIcons.VideoCall()
+                    FeatureFlags.NativeCall, FeatureFlags.NativeCallPlus -> CompoundIcons.VideoCall()
                     else -> null
                 }
                 remember(enabledFeature) {

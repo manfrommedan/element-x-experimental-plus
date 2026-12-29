@@ -47,9 +47,9 @@ import io.element.android.features.callnative.impl.phone.NativePhoneCallScreen
 import io.element.android.features.callnative.impl.phone.toNativePhoneCallState
 import io.element.android.features.lockscreen.api.LockScreenService
 import io.element.android.features.lockscreen.api.handleSecureFlag
+import io.element.android.libraries.androidutils.system.openAppSettingsPage
 import io.element.android.libraries.designsystem.utils.KeepScreenOn
 import io.element.android.libraries.featureflag.api.FeatureFlagService
-import io.element.android.libraries.featureflag.api.FeatureFlags
 
 /**
  * App-scoped, like the call screen it serves: that screen can open over the lock screen with no
@@ -82,23 +82,22 @@ class DefaultNativeCallScreenHost(
 
     @Composable
     override fun CallScreenContent(content: @Composable (style: ElementCallStyle?) -> Unit) {
-        val phoneStyleEnabled by remember { featureFlagService.isFeatureEnabledFlow(FeatureFlags.PhoneVoiceLayout) }.collectAsState(initial = false)
         // The call is always dark, and the style's avatars are drawn with Compound's colours.
         ElementTheme(theme = Theme.Dark, applySystemBarsUpdate = false) {
             val style = rememberElementXCallStyle()
             val activity = LocalActivity.current as? ComponentActivity
             val controller = activity?.window?.decorView?.getTag(R.id.native_phone_call_controller) as? ElementCallController
-            var showStandardControls by rememberSaveable { mutableStateOf(false) }
-            if (activity == null || controller == null) {
+            if (activity == null || controller == null || !featureFlagService.nativePlusEnabled(controller)) {
                 content(style)
             } else {
+                var showStandardControls by rememberSaveable { mutableStateOf(false) }
                 val snapshot by remember(controller, activity) {
                     controller.state.flowWithLifecycle(activity.lifecycle)
                 }.collectAsState(initial = controller.state.value)
                 val inPictureInPicture by controller.isInPictureInPicture.collectAsState()
                 val pictureInPictureEntry by controller.pictureInPictureEntry.collectAsState()
                 val call = snapshot
-                val phoneState = call?.takeIf { phoneStyleEnabled && !showStandardControls }?.toNativePhoneCallState()
+                val phoneState = call?.takeUnless { showStandardControls }?.toNativePhoneCallState()
                 if (call == null || phoneState == null || inPictureInPicture) {
                     NativeFaceLightLayer(
                         isAvailable = call?.supportsFaceLight(inPictureInPicture || pictureInPictureEntry != null) == true,
@@ -112,9 +111,12 @@ class DefaultNativeCallScreenHost(
                         controller.setDetailWindow(MatrixRtcDetailWindow(ranks = 0..1))
                         controller.setComposedTiles(emptySet())
                     }
-                    val minimize = { minimizeCall(activity, controller) }
+                    val minimize = { whenUnlocked(activity) { controller.setMaximized(false) } }
                     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                        if (!activity.isFinishing && !activity.isDestroyed && controller.state.value?.callData == call.callData) {
+                        val current = controller.state.value
+                        if (!activity.isFinishing && !activity.isDestroyed && current?.callData == call.callData &&
+                            current.isMaximized && !current.isCameraEnabled && current.connectedAtElapsedMs == call.connectedAtElapsedMs
+                        ) {
                             controller.setCameraPermissionGranted(granted)
                         }
                     }
@@ -132,11 +134,14 @@ class DefaultNativeCallScreenHost(
                             },
                             onSelectAudioDevice = controller::selectAudioDevice,
                             onEnableCamera = {
-                                if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                val permission = Manifest.permission.CAMERA
+                                if (ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED) {
                                     // After joining, granting this explicitly also starts camera capture and promotes the call's foreground service.
                                     controller.setCameraPermissionGranted(true)
+                                } else if (call.isCameraPermissionRefused && !activity.shouldShowRequestPermissionRationale(permission)) {
+                                    whenUnlocked(activity) { activity.openAppSettingsPage() }
                                 } else {
-                                    cameraPermission.launch(Manifest.permission.CAMERA)
+                                    cameraPermission.launch(permission)
                                 }
                             },
                             onMinimize = minimize,
@@ -149,21 +154,21 @@ class DefaultNativeCallScreenHost(
         }
     }
 
-    private fun minimizeCall(activity: ComponentActivity, controller: ElementCallController) {
+    private fun whenUnlocked(activity: ComponentActivity, action: () -> Unit) {
         val keyguard = activity.getSystemService<KeyguardManager>()
         if (keyguard?.isKeyguardLocked != true) {
-            controller.setMaximized(false)
+            action()
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             keyguard.requestDismissKeyguard(
                 activity,
                 object : KeyguardManager.KeyguardDismissCallback() {
                     override fun onDismissSucceeded() {
-                        if (!activity.isFinishing && !activity.isDestroyed) controller.setMaximized(false)
+                        if (!activity.isFinishing && !activity.isDestroyed) action()
                     }
                 },
             )
         } else {
-            controller.setMaximized(false)
+            action()
         }
     }
 }

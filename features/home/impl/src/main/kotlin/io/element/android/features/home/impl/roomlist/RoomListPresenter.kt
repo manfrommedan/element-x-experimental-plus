@@ -50,6 +50,7 @@ import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.featureflag.api.ShowAllActivityInRoomListFeature
+import io.element.android.libraries.featureflag.api.callCustomizationEnabledFlow
 import io.element.android.libraries.fullscreenintent.api.FullScreenIntentPermissionsState
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -287,8 +288,9 @@ class RoomListPresenter(
         val securityBannerState by rememberSecurityBannerState(securityBannerDismissed)
         val pinFavoritesToTop by featureFlagService.isFeatureEnabledFlow(FeatureFlags.FavoritesPinnedToTop)
             .collectAsState(initial = false)
-        val canJoinCallFromList by featureFlagService.isFeatureEnabledFlow(FeatureFlags.RoomListCallShortcut)
-            .collectAsState(initial = false)
+        val canJoinCallFromList by remember {
+            featureFlagService.callCustomizationEnabledFlow(FeatureFlags.RoomListCallShortcut)
+        }.collectAsState(initial = false)
         return when {
             showEmpty -> RoomListContentState.Empty(
                 securityBannerState = securityBannerState,

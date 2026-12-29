@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,8 +45,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,7 +68,7 @@ import io.element.android.call.ui.AudioDevicePicker
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.callnative.impl.R
-import io.element.android.libraries.designsystem.colors.AvatarColorsProvider
+import io.element.android.libraries.designsystem.background.CallBackground
 import io.element.android.libraries.designsystem.components.avatar.Avatar
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
@@ -96,6 +95,10 @@ internal fun NativePhoneCallScreen(
     modifier: Modifier = Modifier,
 ) {
     var showAudioDevices by rememberSaveable { mutableStateOf(false) }
+    val route = audioDevices.currentRoute(selectedAudioDevice)
+    LaunchedEffect(audioDevices.isEmpty()) {
+        if (audioDevices.isEmpty()) showAudioDevices = false
+    }
     val accent by animateColorAsState(
         targetValue = when (state.status) {
             NativePhoneCallStatus.Connected -> ElementTheme.colors.bgAccentRest
@@ -105,14 +108,16 @@ internal fun NativePhoneCallScreen(
         animationSpec = tween(350),
         label = "Call phase colour",
     )
-    val peerAccent = state.peerId?.let { AvatarColorsProvider.provide(it).foreground } ?: accent
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier
-            .fillMaxSize()
-            .background(ElementTheme.colors.bgCanvasDefault),
+        modifier = modifier.fillMaxSize(),
     ) {
-        PhoneCallBackground(accent, peerAccent)
+        CallBackground(
+            peerId = state.peerId,
+            accent = accent,
+            isRinging = state.status != NativePhoneCallStatus.Connected,
+            audioLevel = state.peerAudioLevel,
+        )
         BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
             PhoneCallLayout(
                 isLandscape = maxWidth > maxHeight && maxWidth >= 540.dp,
@@ -132,12 +137,12 @@ internal fun NativePhoneCallScreen(
                     PhoneCallDock(
                         isMicrophoneMuted = isMicrophoneMuted,
                         canEnableCamera = state.status == NativePhoneCallStatus.Connected,
-                        audioOutput = selectedAudioDevice,
+                        audioOutput = route,
                         canSelectAudioOutput = audioDevices.isNotEmpty(),
                         onToggleMicrophone = onToggleMicrophone,
                         onEnableCamera = onEnableCamera,
                         onSelectAudioOutput = {
-                            val alternate = builtInAudioToggleTarget(audioDevices, selectedAudioDevice)
+                            val alternate = builtInAudioToggleTarget(audioDevices, route)
                             if (alternate != null) onSelectAudioDevice(alternate) else showAudioDevices = true
                         },
                         onHangUp = onHangUp,
@@ -148,10 +153,10 @@ internal fun NativePhoneCallScreen(
             )
         }
     }
-    if (showAudioDevices) {
+    if (showAudioDevices && audioDevices.isNotEmpty()) {
         AudioDevicePicker(
             devices = audioDevices,
-            selectedDevice = selectedAudioDevice,
+            selectedDevice = route,
             onSelect = onSelectAudioDevice,
             onDismiss = { showAudioDevices = false },
         )
@@ -246,6 +251,13 @@ private fun PhoneCallDock(
     onSelectAudioOutput: () -> Unit,
     onHangUp: () -> Unit,
 ) {
+    val routeLabel = when (audioOutput?.type) {
+        null -> stringResource(R.string.screen_native_phone_call_audio_android)
+        CallAudioDeviceType.EARPIECE -> stringResource(R.string.screen_native_phone_call_earpiece_android)
+        CallAudioDeviceType.SPEAKER -> stringResource(R.string.screen_native_phone_call_speaker_android)
+        CallAudioDeviceType.BLUETOOTH -> stringResource(R.string.screen_native_phone_call_bluetooth_android)
+        else -> stringResource(R.string.screen_native_phone_call_headset_android)
+    }
     FlowRow(
         modifier = Modifier.background(ElementTheme.colors.bgSubtlePrimary, RoundedCornerShape(32.dp)).padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -258,14 +270,9 @@ private fun PhoneCallDock(
                 else -> CompoundIcons.HeadphonesSolid()
             },
             label = stringResource(R.string.a11y_native_phone_call_audio_output_android),
-            caption = stringResource(R.string.screen_native_phone_call_audio_android),
-            currentValue = audioOutput?.let { device ->
-                when (device.type) {
-                    CallAudioDeviceType.EARPIECE -> stringResource(R.string.screen_native_phone_call_earpiece_android)
-                    CallAudioDeviceType.SPEAKER -> stringResource(R.string.screen_native_phone_call_speaker_android)
-                    else -> device.productName?.takeIf(String::isNotBlank)
-                }
-            },
+            caption = routeLabel,
+            currentValue = audioOutput?.takeUnless { it.type.isBuiltIn }?.productName?.takeIf(String::isNotBlank) ?: routeLabel,
+            isSelected = audioOutput?.type == CallAudioDeviceType.SPEAKER,
             enabled = canSelectAudioOutput,
             onClick = onSelectAudioOutput,
         )
@@ -324,27 +331,6 @@ private fun PhoneCallDockButton(
             color = ElementTheme.colors.textSecondary,
             style = ElementTheme.typography.fontBodyXsRegular,
             textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun PhoneCallBackground(phase: Color, peer: Color) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        if (size.maxDimension <= 0f) return@Canvas
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(phase.copy(alpha = 0.30f), Color.Transparent),
-                center = Offset(size.width * 0.24f, size.height * 0.30f),
-                radius = size.maxDimension * 0.73f,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(peer.copy(alpha = 0.18f), Color.Transparent),
-                center = Offset(size.width * 0.83f, size.height * 0.70f),
-                radius = size.maxDimension * 0.55f,
-            ),
         )
     }
 }
