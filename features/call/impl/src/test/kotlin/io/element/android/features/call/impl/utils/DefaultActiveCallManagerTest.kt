@@ -182,7 +182,7 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
             onMissedCallNotificationHandler = FakeOnMissedCallNotificationHandler(addMissedCallNotificationLambda = addMissedCallNotificationLambda)
         )
 
-        manager.incomingCallTimedOut(displayMissedCallNotification = true)
+        manager.finishRingingCall(aCallNotificationData(), missed = true)
 
         addMissedCallNotificationLambda.assertions().isNeverCalled()
     }
@@ -202,7 +202,7 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
         assertThat(manager.activeCall.value).isNotNull()
         assertThat(manager.activeWakeLock?.isHeld).isTrue()
 
-        manager.incomingCallTimedOut(displayMissedCallNotification = true)
+        manager.finishRingingCall(aCallNotificationData(), missed = true)
         advanceTimeBy(1)
 
         assertThat(manager.activeCall.value).isNull()
@@ -278,6 +278,7 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
         manager.hangUpCall(
             callData = CallData(notificationData.sessionId, notificationData.roomId, false),
             notificationData = notificationData,
+            allowUntrackedNotification = true,
         )
         coVerify {
             room.declineCall(notificationEventId = notificationData.eventId)
@@ -373,8 +374,81 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
         assertThat(manager.activeCall.value).isNotNull()
         assertThat(manager.activeWakeLock?.isHeld).isTrue()
 
-        // The notification is always cancelled do not block the user
-        verify(exactly = 1) { notificationManagerCompat.cancel(notificationId) }
+        verify(exactly = 0) { notificationManagerCompat.cancel(notificationId) }
+    }
+
+    @Test
+    fun `a duplicate push for the current ring does not create a missed call`() = runTest {
+        val missedCall = lambdaRecorder<SessionId, RoomId, EventId, Unit> { _, _, _ -> }
+        val manager = createActiveCallManager(
+            onMissedCallNotificationHandler = FakeOnMissedCallNotificationHandler(addMissedCallNotificationLambda = missedCall),
+        )
+        val ring = aCallNotificationData()
+        manager.registerIncomingCall(ring)
+        manager.registerIncomingCall(ring.copy(senderName = "Updated name"))
+        runCurrent()
+
+        assertThat(manager.activeCall.value?.ringingNotification()).isEqualTo(ring)
+        missedCall.assertions().isNeverCalled()
+    }
+
+    @Test
+    fun `another call does not ring while the local engine is connecting`() = runTest {
+        val missedCall = lambdaRecorder<SessionId, RoomId, EventId, Unit> { _, _, _ -> }
+        val foregroundState = FakeAppForegroundStateService().apply { updateIsInCallState(true) }
+        val manager = createActiveCallManager(
+            appForegroundStateService = foregroundState,
+            onMissedCallNotificationHandler = FakeOnMissedCallNotificationHandler(addMissedCallNotificationLambda = missedCall),
+        )
+        val ring = aCallNotificationData()
+        manager.registerIncomingCall(ring)
+        runCurrent()
+
+        assertThat(manager.activeCall.value).isNull()
+        assertThat(manager.canAnswerIncomingCall(ring, allowUntracked = true)).isFalse()
+        missedCall.assertions().isCalledOnce()
+    }
+
+    @Test
+    fun `old ring actions cannot change a newer call in the same room`() = runTest {
+        val notificationManager = mockk<NotificationManagerCompat>(relaxed = true)
+        val manager = createActiveCallManager(notificationManagerCompat = notificationManager)
+        val oldRing = aCallNotificationData()
+        val newRing = oldRing.copy(eventId = AN_EVENT_ID_2)
+        manager.registerIncomingCall(newRing)
+
+        assertThat(manager.canAnswerIncomingCall(oldRing, allowUntracked = true)).isFalse()
+        manager.hangUpCall(oldRing.toCallData(), notificationData = oldRing)
+        manager.finishRingingCall(oldRing, missed = true)
+
+        assertThat(manager.activeCall.value?.ringingNotification()).isEqualTo(newRing)
+        assertThat(manager.canAnswerIncomingCall(newRing, allowUntracked = false)).isTrue()
+        verify(exactly = 0) { notificationManager.cancel(notificationId) }
+    }
+
+    @Test
+    fun `old decline action does not clear an answered call`() = runTest {
+        val manager = createActiveCallManager()
+        val ring = aCallNotificationData()
+        manager.registerIncomingCall(ring)
+        manager.joinedCall(ring.toCallData())
+
+        manager.hangUpCall(ring.toCallData(), notificationData = ring)
+
+        assertThat(manager.activeCall.value?.callState).isEqualTo(CallState.InCall)
+        assertThat(manager.canAnswerIncomingCall(ring, allowUntracked = true)).isFalse()
+    }
+
+    @Test
+    fun `cold notification answer is allowed only before the ring expires`() = runTest {
+        val clock = FakeSystemClock().apply { epochMillisResult = A_FAKE_TIMESTAMP }
+        val manager = createActiveCallManager(systemClock = clock)
+        val ring = aCallNotificationData(expirationTimestamp = A_FAKE_TIMESTAMP + 1)
+
+        assertThat(manager.canAnswerIncomingCall(ring, allowUntracked = true)).isTrue()
+        assertThat(manager.canAnswerIncomingCall(ring, allowUntracked = false)).isFalse()
+        clock.epochMillisResult = ring.expirationTimestamp
+        assertThat(manager.canAnswerIncomingCall(ring, allowUntracked = true)).isFalse()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -423,6 +497,25 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
         advanceTimeBy(1)
 
         assertThat(manager.activeCall.value).isNull()
+    }
+
+    @Test
+    fun `an answer on another device in the first synced state stops the ring without a missed call`() = runTest {
+        val missedCall = lambdaRecorder<SessionId, RoomId, EventId, Unit> { _, _, _ -> }
+        val room = FakeBaseRoom().apply {
+            givenRoomInfo(aRoomInfo(hasRoomCall = true, activeRoomCallParticipants = listOf(A_SESSION_ID)))
+        }
+        val client = FakeMatrixClient().apply { givenGetRoomResult(A_ROOM_ID, room) }
+        val manager = createActiveCallManager(
+            matrixClientProvider = FakeMatrixClientProvider { Result.success(client) },
+            onMissedCallNotificationHandler = FakeOnMissedCallNotificationHandler(addMissedCallNotificationLambda = missedCall),
+        )
+
+        manager.registerIncomingCall(aCallNotificationData())
+        runCurrent()
+
+        assertThat(manager.activeCall.value).isNull()
+        missedCall.assertions().isNeverCalled()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

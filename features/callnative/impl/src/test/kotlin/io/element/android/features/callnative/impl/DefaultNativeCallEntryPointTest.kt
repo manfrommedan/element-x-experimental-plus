@@ -12,14 +12,18 @@ import android.app.Application
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
+import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.test.FakeElementCallController
 import io.element.android.call.ui.ElementCallActivity
 import io.element.android.features.call.api.CallData
 import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.test.A_ROOM_ID
+import io.element.android.libraries.matrix.test.A_ROOM_ID_2
 import io.element.android.libraries.matrix.test.A_SESSION_ID
+import io.element.android.libraries.matrix.test.A_SESSION_ID_2
 import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.FakeMatrixClientProvider
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
@@ -33,6 +37,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -47,9 +52,13 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         runCurrent()
 
         assertThat(controller.startedCalls.map { it.roomId.value }).containsExactly(A_ROOM_ID.value)
-        // The call screen normally answers this, but it is not composed when a call is answered from
-        // a notification with the app in the background - and a call waiting on a permission nobody
-        // is there to grant sits unanswered and refuses every later attempt.
+        assertThat(controller.microphonePermissionAnswers).isEmpty()
+        controller.state.value = ElementCallSnapshot(
+            callData = controller.startedCalls.single(),
+            connection = ElementCallConnection.RequestingPermission,
+        )
+        runCurrent()
+
         assertThat(controller.microphonePermissionAnswers).containsExactly(true)
     }
 
@@ -60,6 +69,11 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         val entryPoint = createEntryPoint(controller)
 
         entryPoint.startCall(A_CALL_DATA)
+        runCurrent()
+        controller.state.value = ElementCallSnapshot(
+            callData = controller.startedCalls.single(),
+            connection = ElementCallConnection.RequestingPermission,
+        )
         runCurrent()
 
         // A snapshot starts maximized, which is what the user asked for by pressing call. Saying
@@ -75,6 +89,11 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         val entryPoint = createEntryPoint(controller)
 
         entryPoint.startCall(A_CALL_DATA)
+        runCurrent()
+        controller.state.value = ElementCallSnapshot(
+            callData = controller.startedCalls.single(),
+            connection = ElementCallConnection.RequestingPermission,
+        )
         runCurrent()
 
         assertThat(controller.startedCalls).hasSize(1)
@@ -126,6 +145,8 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         advanceTimeBy(10.seconds)
 
         assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
+        assertThat(ShadowToast.getTextOfLatestToast())
+            .isEqualTo(RuntimeEnvironment.getApplication().getString(R.string.error_native_call_open_android))
     }
 
     @Test
@@ -134,11 +155,83 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         val controller = FakeElementCallController()
         val entryPoint = createEntryPoint(controller)
 
-        entryPoint.startCall(A_CALL_DATA)
         entryPoint.startCall(A_CALL_DATA.copy(isAudioCall = false))
         runCurrent()
 
-        assertThat(controller.startedCalls.map { it.intent }).containsExactly(MatrixRtcCallIntent.AUDIO, MatrixRtcCallIntent.VIDEO).inOrder()
+        assertThat(controller.startedCalls.single().intent).isEqualTo(MatrixRtcCallIntent.VIDEO)
+    }
+
+    @Test
+    fun `rapid taps while starting are not queued as another call`() = runTest {
+        val controller = FakeElementCallController()
+        val entryPoint = createEntryPoint(controller)
+
+        entryPoint.startCall(A_CALL_DATA)
+        entryPoint.startCall(A_CALL_DATA.copy(roomId = A_ROOM_ID_2))
+        advanceTimeBy(10.seconds)
+
+        assertThat(controller.startedCalls.map { it.roomId.value }).containsExactly(A_ROOM_ID.value)
+    }
+
+    @Test
+    fun `calling the same room again brings the minimized call back without restarting it`() = runTest {
+        val controller = FakeElementCallController()
+        controller.state.value = ElementCallSnapshot(
+            callData = EXISTING_CALL,
+            connection = ElementCallConnection.Connected,
+            isMaximized = false,
+        )
+        val entryPoint = createEntryPoint(controller)
+
+        entryPoint.startCall(A_CALL_DATA)
+        runCurrent()
+
+        assertThat(controller.startedCalls).isEmpty()
+        assertThat(controller.maximizedCalls).containsExactly(true)
+        val started = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
+        assertThat(started?.component?.className).isEqualTo(ElementCallActivity::class.java.name)
+    }
+
+    @Test
+    fun `a call in another account blocks a second call even for an identical room id`() = runTest {
+        val running = FakeElementCallController().apply {
+            state.value = ElementCallSnapshot(EXISTING_CALL, ElementCallConnection.Connected)
+        }
+        val requested = FakeElementCallController()
+        val controllers = FakeElementCallControllers(controller = requested, runningController = running)
+        val entryPoint = createEntryPoint(requested, controllers = controllers)
+
+        entryPoint.startCall(A_CALL_DATA.copy(sessionId = A_SESSION_ID_2))
+        runCurrent()
+
+        assertThat(controllers.requestedSessions).isEmpty()
+        assertThat(requested.startedCalls).isEmpty()
+        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
+        assertThat(ShadowToast.getTextOfLatestToast())
+            .isEqualTo(RuntimeEnvironment.getApplication().getString(R.string.error_native_call_already_active_android))
+    }
+
+    @Test
+    fun `replacing a lobby waits for the requested room before using the microphone or opening the screen`() = runTest {
+        grantMicrophonePermission()
+        val controller = FakeElementCallController()
+        controller.state.value = ElementCallSnapshot(EXISTING_CALL, ElementCallConnection.Lobby(null, hasSeenMembers = false))
+        val entryPoint = createEntryPoint(controller)
+
+        entryPoint.startCall(A_CALL_DATA.copy(roomId = A_ROOM_ID_2))
+        runCurrent()
+        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
+        assertThat(controller.microphonePermissionAnswers).isEmpty()
+
+        controller.state.value = ElementCallSnapshot(
+            callData = controller.startedCalls.single(),
+            connection = ElementCallConnection.Lobby(null, hasSeenMembers = false),
+        )
+        runCurrent()
+
+        assertThat(controller.microphonePermissionAnswers).containsExactly(true)
+        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity?.component?.className)
+            .isEqualTo(ElementCallActivity::class.java.name)
     }
 
     @Test
@@ -151,6 +244,31 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         runCurrent()
 
         assertThat(controller.startedCalls.single().isDm).isTrue()
+        assertThat(controller.startedCalls.single().isStartingCall).isTrue()
+    }
+
+    @Test
+    fun `answering a DM ring never starts a new outgoing call`() = runTest {
+        grantMicrophonePermission()
+        val controller = FakeElementCallController()
+        val entryPoint = createEntryPoint(controller, roomInfo = aRoomInfo(isDm = true))
+
+        entryPoint.startCall(A_CALL_DATA.copy(notifyEventId = "\$ring"))
+        runCurrent()
+
+        assertThat(controller.startedCalls.single().isStartingCall).isFalse()
+    }
+
+    @Test
+    fun `a video answer with a camera-off requirement never starts an unsupported call`() = runTest {
+        val controller = FakeElementCallController()
+        val entryPoint = createEntryPoint(controller)
+
+        entryPoint.startCall(A_CALL_DATA.copy(isAudioCall = false, notifyEventId = "\$ring", startVideoMuted = true))
+        runCurrent()
+
+        assertThat(controller.startedCalls).isEmpty()
+        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
     }
 
     @Test
@@ -173,9 +291,10 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         controller: FakeElementCallController,
         sessionCanBeRestored: Boolean = true,
         roomInfo: RoomInfo? = aRoomInfo(isDm = false),
+        controllers: ElementCallControllers = FakeElementCallControllers(controller.takeIf { sessionCanBeRestored }),
     ) = DefaultNativeCallEntryPoint(
         context = InstrumentationRegistry.getInstrumentation().targetContext as Application,
-        controllers = FakeElementCallControllers(controller.takeIf { sessionCanBeRestored }),
+        controllers = controllers,
         appCoroutineScope = this,
         matrixClientProvider = FakeMatrixClientProvider {
             Result.success(
@@ -188,5 +307,11 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
 
     private companion object {
         val A_CALL_DATA = CallData(sessionId = A_SESSION_ID, roomId = A_ROOM_ID, isAudioCall = true)
+        val EXISTING_CALL = ElementCallData(
+            roomId = RoomId(A_ROOM_ID.value),
+            intent = MatrixRtcCallIntent.AUDIO,
+            isStartingCall = true,
+            isDm = false,
+        )
     }
 }

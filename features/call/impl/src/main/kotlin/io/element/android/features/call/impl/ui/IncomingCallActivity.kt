@@ -27,12 +27,10 @@ import androidx.core.content.getSystemService
 import androidx.lifecycle.lifecycleScope
 import dev.zacsweers.metro.Inject
 import io.element.android.compound.colors.SemanticColorsLightDark
-import io.element.android.features.call.api.CallData
 import io.element.android.features.call.api.ElementCallEntryPoint
 import io.element.android.features.call.impl.di.CallBindings
 import io.element.android.features.call.impl.notifications.CallNotificationData
 import io.element.android.features.call.impl.utils.ActiveCallManager
-import io.element.android.features.call.impl.utils.CallState
 import io.element.android.features.enterprise.api.EnterpriseService
 import io.element.android.libraries.architecture.bindings
 import io.element.android.libraries.core.extensions.runCatchingExceptions
@@ -76,6 +74,8 @@ class IncomingCallActivity : AppCompatActivity() {
     }
 
     private var ringtonePlayer: MediaPlayer? = null
+    private var displayedRing: CallNotificationData? = null
+    private var didAnswer = false
 
     // When the AnswerCallOnLockScreen flag is on, answering does not dismiss the keyguard,
     // so the call opens over the lock screen without forcing an unlock.
@@ -120,25 +120,17 @@ class IncomingCallActivity : AppCompatActivity() {
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
         )
 
-        if (intent?.getBooleanExtra(EXTRA_PLAY_RINGTONE, false) == true) {
-            startRingtone()
-        }
-
-        val notificationData = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_NOTIFICATION_DATA, CallNotificationData::class.java) }
         if (answerImmediatelyIfAsked(intent)) return
-        if (notificationData != null) {
+        val notificationData = intent?.ringingNotification()
+        if (notificationData != null && activeCallManager.canAnswerIncomingCall(notificationData, allowUntracked = false)) {
+            displayedRing = notificationData
+            if (intent?.getBooleanExtra(EXTRA_PLAY_RINGTONE, false) == true) startRingtone()
             setContent {
                 val colors by remember {
                     enterpriseService.semanticColorsFlow(sessionId = notificationData.sessionId)
                 }.collectAsState(SemanticColorsLightDark.default)
                 val phoneStyleIncomingCall by featureFlagService
                     .isFeatureEnabledFlow(FeatureFlags.PhoneIncomingCall)
-                    .collectAsState(initial = true)
-                val phoneStyleCalls by featureFlagService
-                    .isFeatureEnabledFlow(FeatureFlags.PhoneVoiceLayout)
-                    .collectAsState(initial = false)
-                val nativeCalls by featureFlagService
-                    .isFeatureEnabledFlow(FeatureFlags.NativeCall)
                     .collectAsState(initial = true)
                 ElementThemeApp(
                     appPreferencesStore = appPreferencesStore,
@@ -150,8 +142,9 @@ class IncomingCallActivity : AppCompatActivity() {
                     IncomingCallScreen(
                         notificationData = notificationData,
                         onAnswer = ::onAnswer,
-                        onCancel = ::onCancel,
-                        onAnswerWithoutCamera = if (phoneStyleCalls && !nativeCalls) ::onAnswerWithoutCamera else null,
+                        onCancel = { onCancel(notificationData) },
+                        // Neither bundled stack currently honours a camera-off request on answer.
+                        onAnswerWithoutCamera = null,
                         phoneStyleIncomingCall = phoneStyleIncomingCall,
                     )
                 }
@@ -163,7 +156,7 @@ class IncomingCallActivity : AppCompatActivity() {
         }
 
         activeCallManager.activeCall
-            .filter { it?.callState !is CallState.Ringing }
+            .filter { it?.ringingNotification()?.matchesRing(notificationData) != true }
             .onEach { finish() }
             .launchIn(lifecycleScope)
     }
@@ -171,14 +164,18 @@ class IncomingCallActivity : AppCompatActivity() {
     /**
      * The Answer action can arrive while this activity is already showing the ringing screen, because
      * the full screen intent put it there and it is `singleTask`. That delivers a new intent instead
-     * of recreating the activity, so the answer has to be handled here as well as in [onCreate] - and
-     * [setIntent] has to run first, or everything reading `intent` afterwards would still see the one
-     * the activity was created with.
+     * of recreating the activity, so the answer has to be handled here as well as in [onCreate].
      */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
-        answerImmediatelyIfAsked(intent)
+        if (answerImmediatelyIfAsked(intent)) return
+        val notificationData = intent.ringingNotification() ?: return
+        if (displayedRing?.matchesRing(notificationData) != true &&
+            activeCallManager.canAnswerIncomingCall(notificationData, allowUntracked = false)
+        ) {
+            setIntent(intent)
+            recreate()
+        }
     }
 
     /**
@@ -192,25 +189,18 @@ class IncomingCallActivity : AppCompatActivity() {
      */
     private fun answerImmediatelyIfAsked(intent: Intent?): Boolean {
         if (intent == null || !intent.getBooleanExtra(EXTRA_ANSWER_IMMEDIATELY, false)) return false
-        val notificationData = IntentCompat.getParcelableExtra(intent, EXTRA_NOTIFICATION_DATA, CallNotificationData::class.java)
-            ?: return false
-        onAnswer(notificationData)
-        finish()
+        val notificationData = intent.ringingNotification() ?: return false
+        if (answerCall(notificationData, allowUntracked = displayedRing == null) || displayedRing == null) finish()
         return true
     }
 
     private fun onAnswer(notificationData: CallNotificationData) {
-        answerCall(notificationData, startVideoMuted = false)
+        answerCall(notificationData)
     }
 
-    // Answer a video call with the camera initially off (Telegram-style): join
-    // the call muted-video while still seeing the remote video, with the camera
-    // toggle available in-call.
-    private fun onAnswerWithoutCamera(notificationData: CallNotificationData) {
-        answerCall(notificationData, startVideoMuted = true)
-    }
-
-    private fun answerCall(notificationData: CallNotificationData, startVideoMuted: Boolean) {
+    private fun answerCall(notificationData: CallNotificationData, allowUntracked: Boolean = false): Boolean {
+        if (didAnswer || !activeCallManager.canAnswerIncomingCall(notificationData, allowUntracked)) return false
+        didAnswer = true
         stopRingtone()
         if (!answerWithoutUnlocking && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             // Dismiss the keyguard so the call screen is reachable when answering from the
@@ -220,24 +210,19 @@ class IncomingCallActivity : AppCompatActivity() {
             // onCreate are what get us past the keyguard.
             getSystemService<KeyguardManager>()?.requestDismissKeyguard(this, null)
         }
-        elementCallEntryPoint.startCall(
-            CallData(
-                sessionId = notificationData.sessionId,
-                roomId = notificationData.roomId,
-                isAudioCall = notificationData.audioOnly,
-                notifyEventId = notificationData.eventId.value,
-                startVideoMuted = startVideoMuted,
-            )
-        )
+        elementCallEntryPoint.startCall(notificationData.toCallData())
+        return true
     }
 
-    private fun onCancel() {
+    private fun onCancel(notificationData: CallNotificationData) {
         stopRingtone()
-        val activeCall = activeCallManager.activeCall.value ?: return
         appCoroutineScope.launch {
-            activeCallManager.hangUpCall(callData = activeCall.callData)
+            activeCallManager.hangUpCall(callData = notificationData.toCallData(), notificationData = notificationData)
         }
     }
+
+    private fun Intent.ringingNotification(): CallNotificationData? =
+        IntentCompat.getParcelableExtra(this, EXTRA_NOTIFICATION_DATA, CallNotificationData::class.java)
 
     override fun onDestroy() {
         stopRingtone()

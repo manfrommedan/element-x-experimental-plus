@@ -161,7 +161,7 @@ class DefaultCallWidgetProviderTest {
     }
 
     @Test
-    fun `getWidget - answering without camera keeps the video call intent when phone style is enabled`() = runTest {
+    fun `getWidget - rejects answering without camera even with the phone style bundle`() = runTest {
         val room = FakeJoinedRoom(
             generateWidgetWebViewUrlResult = { _, _, _, _ -> Result.success("url") },
             getWidgetDriverResult = { Result.success(FakeMatrixWidgetDriver()) },
@@ -173,7 +173,7 @@ class DefaultCallWidgetProviderTest {
             matrixClientProvider = FakeMatrixClientProvider { Result.success(client) },
             featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.PhoneVoiceLayout.key to true)),
         )
-        val url = provider.getWidget(
+        val result = provider.getWidget(
             A_SESSION_ID,
             A_ROOM_ID,
             isAudioCall = false,
@@ -181,11 +181,8 @@ class DefaultCallWidgetProviderTest {
             languageTag = "languageTag",
             theme = "theme",
             startVideoMuted = true,
-        ).getOrThrow().url
-        assertThat(url).contains("startVideoMuted=true")
-        assertThat(url).contains("phoneVideoPipSwap=true")
-        assertThat(url).doesNotContain("phoneVoiceLayout=true")
-        assertThat(url).doesNotContain("callIntent=audio")
+        )
+        assertThat(result.isFailure).isTrue()
     }
 
     @Test

@@ -16,8 +16,8 @@ import io.element.android.features.call.api.CallData
  * [io.element.android.features.call.api.ElementCallEntryPoint], so nothing else in the app has to know
  * it exists.
  *
- * There is nothing behind this seam yet - the default implementation does nothing and says so. The
- * native stack that implements it is a separate library, added in a follow-up.
+ * The implementation starts a session-owned native call or brings that session's existing room call
+ * back to the screen.
  */
 fun interface NativeCallEntryPoint {
     fun startCall(callData: CallData)

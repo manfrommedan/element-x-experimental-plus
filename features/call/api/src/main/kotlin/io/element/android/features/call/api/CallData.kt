@@ -26,10 +26,9 @@ data class CallData(
      */
     val notifyEventId: String? = null,
     /**
-     * Join a video call ([isAudioCall] = false) with the local camera initially
-     * off, while still showing the remote video and letting the user turn their
-     * camera on - i.e. answering a video call "without camera", Telegram-style.
+     * Request to join a video call ([isAudioCall] = false) with the local camera initially off.
      * Distinct from [isAudioCall], which switches to the phone-style voice UI.
+     * Implementations must reject the request if they cannot guarantee the camera stays off.
      * Ignored for audio calls.
      */
     val startVideoMuted: Boolean = false,

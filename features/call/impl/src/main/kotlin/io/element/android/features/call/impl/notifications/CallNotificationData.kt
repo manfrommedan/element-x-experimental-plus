@@ -9,6 +9,7 @@
 package io.element.android.features.call.impl.notifications
 
 import android.os.Parcelable
+import io.element.android.features.call.api.CallData
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
@@ -30,4 +31,14 @@ data class CallNotificationData(
     // Expiration timestamp in millis since epoch
     val expirationTimestamp: Long,
     val audioOnly: Boolean,
-) : Parcelable
+) : Parcelable {
+    fun matchesRing(other: CallNotificationData): Boolean =
+        sessionId == other.sessionId && roomId == other.roomId && eventId == other.eventId
+
+    fun toCallData(): CallData = CallData(
+        sessionId = sessionId,
+        roomId = roomId,
+        isAudioCall = audioOnly,
+        notifyEventId = eventId.value,
+    )
+}

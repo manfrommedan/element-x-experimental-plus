@@ -13,7 +13,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.IntentCompat
 import dev.zacsweers.metro.Inject
-import io.element.android.features.call.api.CallData
 import io.element.android.features.call.impl.di.CallBindings
 import io.element.android.features.call.impl.notifications.CallNotificationData
 import io.element.android.features.call.impl.utils.ActiveCallManager
@@ -21,6 +20,8 @@ import io.element.android.libraries.architecture.bindings
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Broadcast receiver to decline the incoming call.
@@ -40,15 +41,15 @@ class DeclineCallBroadcastReceiver : BroadcastReceiver() {
         val notificationData = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_NOTIFICATION_DATA, CallNotificationData::class.java) }
             ?: return
         context.bindings<CallBindings>().inject(this)
+        val pendingResult = goAsync()
         appCoroutineScope.launch {
-            activeCallManager.hangUpCall(
-                callData = CallData(
-                    sessionId = notificationData.sessionId,
-                    roomId = notificationData.roomId,
-                    isAudioCall = notificationData.audioOnly,
-                    notifyEventId = notificationData.eventId.value,
+            withTimeoutOrNull(8.seconds) {
+                activeCallManager.hangUpCall(
+                    callData = notificationData.toCallData(),
+                    notificationData = notificationData,
+                    allowUntrackedNotification = true,
                 )
-            )
-        }
+            }
+        }.invokeOnCompletion { pendingResult.finish() }
     }
 }

@@ -24,7 +24,14 @@ class FakeActiveCallManager(
         registerIncomingCallResult(notificationData)
     }
 
-    override suspend fun hangUpCall(callData: CallData, notificationData: CallNotificationData?) = simulateLongTask {
+    override fun canAnswerIncomingCall(notificationData: CallNotificationData, allowUntracked: Boolean): Boolean =
+        activeCall.value?.ringingNotification()?.matchesRing(notificationData) ?: (allowUntracked && activeCall.value == null)
+
+    override suspend fun hangUpCall(
+        callData: CallData,
+        notificationData: CallNotificationData?,
+        allowUntrackedNotification: Boolean,
+    ) = simulateLongTask {
         hangUpCallResult(callData, notificationData)
     }
 

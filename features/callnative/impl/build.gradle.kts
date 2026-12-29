@@ -31,6 +31,7 @@ dependencies {
     implementation(libs.element.call.ui)
 
     implementation(projects.features.call.api)
+    implementation(projects.libraries.androidutils)
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.di)
@@ -41,12 +42,15 @@ dependencies {
     // For NotificationIdProvider: the ongoing-call notification id is shared with the WebView call's
     // foreground service, so that the two paths cannot leave two call notifications in the shade.
     implementation(projects.libraries.push.api)
+    implementation(projects.libraries.uiStrings)
     implementation(projects.services.appnavstate.api)
     // The call's analytics go to the embedded Element Call's PostHog project, through :features:callnative:posthog
     // which only gplay builds include.
     implementation(projects.services.analytics.api)
     implementation(projects.libraries.core)
     implementation(libs.androidx.corektx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime)
 
     testCommonDependencies(libs)
     testImplementation(libs.element.call.test)

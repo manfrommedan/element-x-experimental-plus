@@ -74,15 +74,15 @@ class DefaultCallWidgetProvider(
         theme: String?,
         startVideoMuted: Boolean,
     ): Result<CallWidgetProvider.GetWidgetResult> = runCatchingExceptions {
+        // The bundled widget does not parse startVideoMuted. Never start a camera-capable
+        // call after promising it will be off, including on an unverified custom deployment.
+        check(!startVideoMuted || isAudioCall) { "Answering a video call without camera is not supported by this widget" }
         val matrixClient = matrixClientsProvider.getOrRestore(sessionId).getOrThrow()
         val room = activeRoomsHolder.getActiveRoomMatching(sessionId, roomId)
             ?: matrixClient.getJoinedRoom(roomId)
             ?: error("Room not found")
 
         val phoneStyleEnabled = featureFlagService.isFeatureEnabled(FeatureFlags.PhoneVoiceLayout)
-        check(phoneStyleEnabled || !startVideoMuted || isAudioCall) {
-            "Answering without camera requires the phone-style call bundle"
-        }
         val customBaseUrl = appPreferencesStore.getCustomElementCallBaseUrlFlow().firstOrNull()
         val baseUrl = customBaseUrl ?: if (phoneStyleEnabled) PHONE_STYLE_WIDGET_BASE_URL else EMBEDDED_CALL_WIDGET_BASE_URL
 
@@ -110,12 +110,6 @@ class DefaultCallWidgetProvider(
         val urlParams = buildList {
             add("backgroundEffect=$backgroundEffect")
             addAll(phoneStyleUrlParams(phoneStyleEnabled, isAudioCall))
-            if (phoneStyleEnabled && startVideoMuted && !isAudioCall) {
-                // Answer a video call with the camera initially off without
-                // advertising it as an audio call to the other participants.
-                add("startVideoMuted=true")
-                if (!contains("skipLobby=true")) add("skipLobby=true")
-            }
         }
         val finalUrl = urlParams.fold(callUrl, ::appendUrlParam)
         Timber.tag("Call").d(

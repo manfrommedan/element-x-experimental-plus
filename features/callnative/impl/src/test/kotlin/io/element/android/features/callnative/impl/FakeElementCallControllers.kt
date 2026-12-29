@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.flowOf
  */
 class FakeElementCallControllers(
     private val controller: ElementCallController? = null,
+    private val runningController: ElementCallController? = controller,
 ) : ElementCallControllers {
     val requestedSessions = mutableListOf<SessionId>()
 
@@ -29,5 +30,5 @@ class FakeElementCallControllers(
     override fun controller(sessionId: SessionId): Flow<ElementCallController?> = flowOf(controller)
 
     override fun withRunningCall(): ElementCallController? =
-        controller?.takeIf { it.state.value != null }
+        runningController?.takeIf { it.state.value != null }
 }

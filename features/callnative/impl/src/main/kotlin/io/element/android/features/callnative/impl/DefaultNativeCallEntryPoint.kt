@@ -13,23 +13,28 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
+import dev.zacsweers.metro.SingleIn
+import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.ui.ElementCallActivity
 import io.element.android.features.call.api.CallData
 import io.element.android.features.callnative.api.NativeCallEntryPoint
+import io.element.android.libraries.androidutils.system.toast
+import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import kotlin.time.Duration.Companion.seconds
 
-private val CALL_STATE_TIMEOUT = 5.seconds
+private val CALL_START_TIMEOUT = 8.seconds
 
 /**
  * Starts a call on the native MatrixRTC stack.
@@ -38,6 +43,7 @@ private val CALL_STATE_TIMEOUT = 5.seconds
  * from whatever is on screen, so answering a notification for a second account reaches that account's
  * stack.
  */
+@SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 class DefaultNativeCallEntryPoint(
     @ApplicationContext private val context: Context,
@@ -45,38 +51,73 @@ class DefaultNativeCallEntryPoint(
     @AppCoroutineScope private val appCoroutineScope: CoroutineScope,
     private val matrixClientProvider: MatrixClientProvider,
 ) : NativeCallEntryPoint {
+    private val startingCall = Mutex()
+
     override fun startCall(callData: CallData) {
         appCoroutineScope.launch {
-            val controller = controllers.getOrBuild(callData.sessionId) ?: return@launch
-            controller.startCall(
-                ElementCallData(
-                    roomId = RoomId(callData.roomId.value),
-                    intent = if (callData.isAudioCall) MatrixRtcCallIntent.AUDIO else MatrixRtcCallIntent.VIDEO,
-                    // Temporary, to be removed from the library soon: the core already skips the ring when anyone else is in the call.
-                    isStartingCall = true,
-                    isDm = isDm(callData),
-                )
-            )
-            // The call screen asks for the microphone itself, and is where the answer normally comes
-            // from. This covers the case it cannot reach: a call answered from a notification while
-            // the app is in the background has no call screen composed yet, and a call waiting on a
-            // permission nobody is there to grant would sit unanswered. Reporting a permission we
-            // already hold is idempotent, so the screen asking again later costs nothing.
-            if (hasMicrophonePermission()) {
-                controller.setMicrophonePermissionGranted(true)
-            }
-            // The call screen is an Activity of its own, and it closes at once when it finds no call, so it
-            // is opened only once the controller has one. From the app the overlay would open it as well;
-            // answering from the ringing screen or its notification has no overlay in front, so this is
-            // what shows the call there, over the lock screen if need be. It is `singleTask`, so the
-            // overlay opening it too brings back the same screen.
-            val hasCall = withTimeoutOrNull(CALL_STATE_TIMEOUT) { controller.state.first { it != null } } != null
-            if (hasCall) {
-                ElementCallActivity.start(context)
-            } else {
-                Timber.w("NativeCall: no call state after $CALL_STATE_TIMEOUT, not opening the call screen")
+            // Do not queue taps: a queued second request must not dial once the first one ends.
+            if (!startingCall.tryLock()) return@launch
+            try {
+                val handled = runCatchingExceptions {
+                    withTimeoutOrNull(CALL_START_TIMEOUT) { startOrResume(callData) } == true
+                }.onFailure {
+                    Timber.w("NativeCall: failed to open the call (${it.javaClass.simpleName})")
+                }.getOrDefault(false)
+                if (!handled) context.toast(R.string.error_native_call_open_android)
+            } finally {
+                startingCall.unlock()
             }
         }
+    }
+
+    private suspend fun startOrResume(callData: CallData): Boolean {
+        // This library has no public option to start an incoming video call with the camera off.
+        if (callData.startVideoMuted && !callData.isAudioCall) return false
+        val running = controllers.withRunningCall()
+        val roomId = RoomId(callData.roomId.value)
+        if (running != null) {
+            val requestedController = controllers.controller(callData.sessionId).first()
+            val current = running.state.first { it?.connection != ElementCallConnection.Ended }
+            if (current != null) {
+                val sameSession = running === requestedController
+                if (sameSession && current.callData.roomId == roomId) {
+                    if (!current.isMaximized) running.setMaximized(true)
+                    ElementCallActivity.start(context)
+                    return true
+                }
+                // The library can replace a lobby in the same session, but not an active call.
+                // A lobby in another session still owns the single call Activity.
+                if (!sameSession || current.connection !is ElementCallConnection.Lobby) {
+                    context.toast(R.string.error_native_call_already_active_android)
+                    return true
+                }
+            }
+        }
+
+        val controller = controllers.getOrBuild(callData.sessionId) ?: return false
+        val request = ElementCallData(
+            roomId = roomId,
+            intent = if (callData.isAudioCall) MatrixRtcCallIntent.AUDIO else MatrixRtcCallIntent.VIDEO,
+            // Answering a ring is a join, even if the caller left before we reached the room.
+            isStartingCall = callData.notifyEventId == null,
+            isDm = isDm(callData),
+        )
+        controller.startCall(request)
+        // startCall dispatches asynchronously. The previous lobby can still be in the state flow
+        // while it closes, so neither the permission nor the Activity may target the first non-null value.
+        controller.state.first { it?.callData == request }
+        val current = controller.state.value ?: return false
+        if (current.callData != request || current.connection == ElementCallConnection.Ended) return false
+        // The permission dialog still belongs to the Activity. Only forward an existing grant,
+        // so notification answers can start even when there is no app screen behind the incoming call.
+        if (!current.isMicrophonePermissionGranted &&
+            (current.connection == ElementCallConnection.RequestingPermission || current.connection is ElementCallConnection.Lobby) &&
+            hasMicrophonePermission()
+        ) {
+            controller.setMicrophonePermissionGranted(true)
+        }
+        ElementCallActivity.start(context)
+        return true
     }
 
     private fun hasMicrophonePermission(): Boolean =
