@@ -52,6 +52,12 @@ internal fun NativePhoneCallScreenLandscapePreview() {
     NativePhoneCallScreenPreview(previewState(NativePhoneCallStatus.Connected))
 }
 
+@Preview(name = "Compact portrait, large text", widthDp = 320, heightDp = 560, fontScale = 1.5f)
+@Composable
+internal fun NativePhoneCallScreenCompactPreview() {
+    NativePhoneCallScreenPreview(previewState(NativePhoneCallStatus.Reconnecting).copy(connectedAtElapsedMs = 0L))
+}
+
 private fun previewState(status: NativePhoneCallStatus) = NativePhoneCallState(
     peerId = "@alice:example.org",
     displayName = "Alice",

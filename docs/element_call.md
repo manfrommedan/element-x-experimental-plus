@@ -25,8 +25,9 @@ developer option.
 
 In **Labs**, enable both **Native calls (experimental)** and **Phone-style calls**, then place a
 voice call from a direct chat. The compact screen uses the existing native call controller. The
-camera button upgrades the same call to the standard video layout; the overflow button also opens
-the standard controls for features like screen sharing.
+labelled controls sit at the bottom in portrait when space allows, and the connection state is
+shown alongside the elapsed time. The camera button upgrades the same call to the standard video
+layout; the overflow button also opens the standard controls for features like screen sharing.
 
 **Face light** is available in native video calls: turn on your front camera and use the toggle at
 the side of the video. As in the web client, it illuminates your face using the display, rather
@@ -62,7 +63,8 @@ not transform the transmitted video.
 
 With both devices in a native video call, open **Video effects** and choose **Blur background**,
 **Arc background**, **Glow background**, or a photo from Android's photo picker (with a document
-picker fallback on older devices). One worker
+picker fallback on older devices). The bottom sheet shows background thumbnails and your processed
+camera preview while you change effects. One worker
 processes frames before they reach the preview or outgoing track. An invalid mask drops the frame;
 it does not forward the unprocessed image. A valid mask can still misclassify parts of the room.
 The same controls are available with the camera on in the native pre-join lobby. This does not
@@ -84,7 +86,7 @@ call on a low-end device before enabling effects in a release.
 | Camera effects and preview | Native test branch; in-call and in the existing lobby, including Face Light. | Verify the actual received frames, including rotate, switch lens, PiP, denied permission, and a failed model. Measure dropped frames and heat on a low-end device. |
 | Personal backgrounds | Native branch has a per-call picker and a device-local gallery with explicit save and remove. No standalone settings preview yet. | Verify save, reopen, selection after app restart, delete active image and an unreadable import. Add a dedicated off-call preview without joining a call. |
 | Audio and tones | Native picker and existing ringback, decline and timeout. The local companion branch adds the fork's connect, reconnect and end cues for direct calls through the same call-audio renderer. Reconnect is a one-shot cue after 1.5 seconds; shorter interruptions are silent. | Verify no duplicate or late cues, route changes during ringing, and Bluetooth disconnect. Do not equate «ring sent» with Telegram's remote receive acknowledgement. |
-| Video and groups | Tap the small video to swap large and small views in a native direct call when both cameras are on. Drag still moves the small video. Group layout and Android PiP are unchanged. | Verify swap, drag, rotation, camera-off and screen share, and that Android PiP still shows the peer even when their video is small. |
+| Video and groups | Tap the small video or its swap button to switch views in a native direct call when both cameras are on. Drag still moves the small video. Group layout and Android PiP are unchanged. | Verify swap, drag, rotation, camera-off and screen share, and that Android PiP still shows the peer even when their video is small. |
 | System calling | No promised headset answer, hold or network busy signal. | Use Android Telecom only when the native stack can honor hold in both directions. Report remote busy only if Matrix actually provides that signal. |
 
 The incoming screen does not offer a camera-off answer until a call engine can guarantee it.

@@ -24,12 +24,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -117,7 +119,7 @@ internal fun NativePhoneCallScreen(
                 viewportHeight = if (constraints.hasBoundedHeight) maxHeight else 0.dp,
                 avatar = { avatarSize -> PhoneCallAvatar(state, accent, avatarSize) },
                 details = {
-                    PhoneCallDetails(state)
+                    PhoneCallDetails(state, accent)
                     if (isCameraPermissionRefused) {
                         Text(
                             text = stringResource(R.string.screen_native_phone_call_camera_permission_android),
@@ -167,6 +169,8 @@ private fun PhoneCallLayout(
     onShowStandardControls: () -> Unit,
 ) {
     val scroll = rememberScrollState()
+    // Keep controls reachable on a normal portrait screen and scrollable on a short one.
+    val pinControls = !isLandscape && viewportHeight >= 480.dp
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -191,7 +195,7 @@ private fun PhoneCallLayout(
             )
         }
         Column(
-            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).heightIn(min = (viewportHeight - 52.dp).coerceAtLeast(0.dp))
+            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)
                 .padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -219,8 +223,13 @@ private fun PhoneCallLayout(
                 ) {
                     avatar(144.dp)
                     details()
-                    controls()
+                    if (!pinControls) controls()
                 }
+            }
+        }
+        if (pinControls) {
+            Box(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+                controls()
             }
         }
     }
@@ -242,40 +251,79 @@ private fun PhoneCallDock(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PhoneCallButton(
+        PhoneCallDockButton(
             icon = when (audioOutput?.type) {
                 null, CallAudioDeviceType.EARPIECE -> CompoundIcons.Earpiece()
                 CallAudioDeviceType.SPEAKER -> CompoundIcons.VolumeOn()
                 else -> CompoundIcons.HeadphonesSolid()
             },
             label = stringResource(R.string.a11y_native_phone_call_audio_output_android),
+            caption = stringResource(R.string.screen_native_phone_call_audio_android),
             currentValue = audioOutput?.let { device ->
                 when (device.type) {
                     CallAudioDeviceType.EARPIECE -> stringResource(R.string.screen_native_phone_call_earpiece_android)
                     CallAudioDeviceType.SPEAKER -> stringResource(R.string.screen_native_phone_call_speaker_android)
-                    else -> device.productName.takeIf(String::isNotBlank)
+                    else -> device.productName?.takeIf(String::isNotBlank)
                 }
             },
             enabled = canSelectAudioOutput,
             onClick = onSelectAudioOutput,
         )
-        PhoneCallButton(
+        PhoneCallDockButton(
             icon = CompoundIcons.VideoCallOff(),
             label = stringResource(R.string.a11y_native_phone_call_enable_camera_android),
+            caption = stringResource(R.string.screen_native_phone_call_camera_android),
             enabled = canEnableCamera,
             onClick = onEnableCamera,
         )
-        PhoneCallButton(
+        PhoneCallDockButton(
             icon = if (isMicrophoneMuted) CompoundIcons.MicOff() else CompoundIcons.MicOn(),
             label = stringResource(if (isMicrophoneMuted) CommonStrings.common_unmute else CommonStrings.common_mute),
+            caption = stringResource(R.string.screen_native_phone_call_microphone_android),
             onClick = onToggleMicrophone,
             isSelected = isMicrophoneMuted,
         )
-        PhoneCallButton(
+        PhoneCallDockButton(
             icon = CompoundIcons.EndCall(),
             label = stringResource(R.string.a11y_native_phone_call_end_android),
+            caption = stringResource(R.string.screen_native_phone_call_hang_up_android),
             isDestructive = true,
             onClick = onHangUp,
+        )
+    }
+}
+
+@Composable
+private fun PhoneCallDockButton(
+    icon: ImageVector,
+    label: String,
+    caption: String,
+    enabled: Boolean = true,
+    isDestructive: Boolean = false,
+    isSelected: Boolean = false,
+    currentValue: String? = null,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.widthIn(min = 64.dp, max = 88.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        PhoneCallButton(
+            icon = icon,
+            label = label,
+            enabled = enabled,
+            isDestructive = isDestructive,
+            isSelected = isSelected,
+            currentValue = currentValue,
+            onClick = onClick,
+        )
+        Text(
+            text = caption,
+            modifier = Modifier.clearAndSetSemantics {},
+            color = ElementTheme.colors.textSecondary,
+            style = ElementTheme.typography.fontBodyXsRegular,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -330,7 +378,7 @@ private fun PhoneCallAvatar(state: NativePhoneCallState, accent: Color, avatarSi
 }
 
 @Composable
-private fun PhoneCallDetails(state: NativePhoneCallState) {
+private fun PhoneCallDetails(state: NativePhoneCallState, accent: Color) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -364,12 +412,26 @@ private fun PhoneCallDetails(state: NativePhoneCallState) {
                 NativePhoneCallStatus.Connected -> R.string.screen_native_phone_call_connected_android
                 NativePhoneCallStatus.Reconnecting -> R.string.screen_native_phone_call_reconnecting_android
             }
-            Text(
-                text = if (connectedAt == null) stringResource(label) else rememberElapsedCallTime(connectedAt),
-                modifier = if (connectedAt == null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
-                color = ElementTheme.colors.textSecondary,
-                textAlign = TextAlign.Center,
-            )
+            FlowRow(
+                modifier = Modifier.background(ElementTheme.colors.bgSubtlePrimary, RoundedCornerShape(percent = 50))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.size(6.dp).background(accent, RoundedCornerShape(percent = 50)))
+                Text(
+                    text = stringResource(label),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    textAlign = TextAlign.Center,
+                )
+                if (connectedAt != null) {
+                    Text(
+                        text = rememberElapsedCallTime(connectedAt),
+                        color = ElementTheme.colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
     }
 }
