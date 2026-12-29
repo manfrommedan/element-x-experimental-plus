@@ -1,0 +1,425 @@
+/*
+ * Copyright (c) 2026 Element Creations Ltd.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
+ * Please see LICENSE files in the repository root for full details.
+ */
+
+package io.element.android.features.callnative.impl.phone
+
+import android.os.SystemClock
+import android.text.format.DateUtils
+import android.view.HapticFeedbackConstants
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.api.audio.CallAudioDeviceType
+import io.element.android.call.ui.AudioDevicePicker
+import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.callnative.impl.R
+import io.element.android.libraries.designsystem.colors.AvatarColorsProvider
+import io.element.android.libraries.designsystem.components.avatar.Avatar
+import io.element.android.libraries.designsystem.components.avatar.AvatarData
+import io.element.android.libraries.designsystem.components.avatar.AvatarSize
+import io.element.android.libraries.designsystem.components.avatar.AvatarType
+import io.element.android.libraries.designsystem.theme.components.Icon
+import io.element.android.libraries.designsystem.theme.components.Text
+import io.element.android.libraries.ui.strings.CommonStrings
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.delay
+
+@Composable
+internal fun NativePhoneCallScreen(
+    state: NativePhoneCallState,
+    audioDevices: ImmutableList<CallAudioDevice>,
+    selectedAudioDevice: CallAudioDevice?,
+    isMicrophoneMuted: Boolean,
+    isCameraPermissionRefused: Boolean,
+    onToggleMicrophone: () -> Unit,
+    onSelectAudioDevice: (CallAudioDevice) -> Unit,
+    onEnableCamera: () -> Unit,
+    onMinimize: () -> Unit,
+    onShowStandardControls: () -> Unit,
+    onHangUp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showAudioDevices by rememberSaveable { mutableStateOf(false) }
+    val accent by animateColorAsState(
+        targetValue = when (state.status) {
+            NativePhoneCallStatus.Connected -> ElementTheme.colors.bgAccentRest
+            NativePhoneCallStatus.Reconnecting -> ElementTheme.colors.iconWarningPrimary
+            else -> ElementTheme.colors.iconInfoPrimary
+        },
+        animationSpec = tween(350),
+        label = "Call phase colour",
+    )
+    val peerAccent = state.peerId?.let { AvatarColorsProvider.provide(it).foreground } ?: accent
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .background(ElementTheme.colors.bgCanvasDefault),
+    ) {
+        PhoneCallBackground(accent, peerAccent)
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            PhoneCallLayout(
+                isLandscape = maxWidth > maxHeight && maxWidth >= 540.dp,
+                viewportHeight = if (constraints.hasBoundedHeight) maxHeight else 0.dp,
+                avatar = { avatarSize -> PhoneCallAvatar(state, accent, avatarSize) },
+                details = {
+                    PhoneCallDetails(state)
+                    if (isCameraPermissionRefused) {
+                        Text(
+                            text = stringResource(R.string.screen_native_phone_call_camera_permission_android),
+                            color = ElementTheme.colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                },
+                controls = {
+                    PhoneCallDock(
+                        isMicrophoneMuted = isMicrophoneMuted,
+                        canEnableCamera = state.status == NativePhoneCallStatus.Connected,
+                        audioOutput = selectedAudioDevice,
+                        canSelectAudioOutput = audioDevices.isNotEmpty(),
+                        onToggleMicrophone = onToggleMicrophone,
+                        onEnableCamera = onEnableCamera,
+                        onSelectAudioOutput = {
+                            val alternate = builtInAudioToggleTarget(audioDevices, selectedAudioDevice)
+                            if (alternate != null) onSelectAudioDevice(alternate) else showAudioDevices = true
+                        },
+                        onHangUp = onHangUp,
+                    )
+                },
+                onMinimize = onMinimize,
+                onShowStandardControls = onShowStandardControls,
+            )
+        }
+    }
+    if (showAudioDevices) {
+        AudioDevicePicker(
+            devices = audioDevices,
+            selectedDevice = selectedAudioDevice,
+            onSelect = onSelectAudioDevice,
+            onDismiss = { showAudioDevices = false },
+        )
+    }
+}
+
+@Composable
+private fun PhoneCallLayout(
+    isLandscape: Boolean,
+    viewportHeight: Dp,
+    avatar: @Composable (Dp) -> Unit,
+    details: @Composable () -> Unit,
+    controls: @Composable () -> Unit,
+    onMinimize: () -> Unit,
+    onShowStandardControls: () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PhoneCallButton(
+                icon = CompoundIcons.ChevronDown(),
+                label = stringResource(CommonStrings.action_minimize),
+                onClick = onMinimize,
+            )
+            Text(
+                text = stringResource(CommonStrings.common_voice_call),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                color = ElementTheme.colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+            PhoneCallButton(
+                icon = CompoundIcons.OverflowHorizontal(),
+                label = stringResource(R.string.a11y_native_phone_call_standard_controls_android),
+                onClick = onShowStandardControls,
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).heightIn(min = (viewportHeight - 52.dp).coerceAtLeast(0.dp))
+                .padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (isLandscape) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                ) {
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { avatar(104.dp) }
+                    Column(
+                        modifier = Modifier.weight(1.7f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        details()
+                        controls()
+                    }
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+                ) {
+                    avatar(144.dp)
+                    details()
+                    controls()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneCallDock(
+    isMicrophoneMuted: Boolean,
+    canEnableCamera: Boolean,
+    audioOutput: CallAudioDevice?,
+    canSelectAudioOutput: Boolean,
+    onToggleMicrophone: () -> Unit,
+    onEnableCamera: () -> Unit,
+    onSelectAudioOutput: () -> Unit,
+    onHangUp: () -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.background(ElementTheme.colors.bgSubtlePrimary, RoundedCornerShape(32.dp)).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PhoneCallButton(
+            icon = when (audioOutput?.type) {
+                null, CallAudioDeviceType.EARPIECE -> CompoundIcons.Earpiece()
+                CallAudioDeviceType.SPEAKER -> CompoundIcons.VolumeOn()
+                else -> CompoundIcons.HeadphonesSolid()
+            },
+            label = stringResource(R.string.a11y_native_phone_call_audio_output_android),
+            currentValue = audioOutput?.let { device ->
+                when (device.type) {
+                    CallAudioDeviceType.EARPIECE -> stringResource(R.string.screen_native_phone_call_earpiece_android)
+                    CallAudioDeviceType.SPEAKER -> stringResource(R.string.screen_native_phone_call_speaker_android)
+                    else -> device.productName.takeIf(String::isNotBlank)
+                }
+            },
+            enabled = canSelectAudioOutput,
+            onClick = onSelectAudioOutput,
+        )
+        PhoneCallButton(
+            icon = CompoundIcons.VideoCallOff(),
+            label = stringResource(R.string.a11y_native_phone_call_enable_camera_android),
+            enabled = canEnableCamera,
+            onClick = onEnableCamera,
+        )
+        PhoneCallButton(
+            icon = if (isMicrophoneMuted) CompoundIcons.MicOff() else CompoundIcons.MicOn(),
+            label = stringResource(if (isMicrophoneMuted) CommonStrings.common_unmute else CommonStrings.common_mute),
+            onClick = onToggleMicrophone,
+            isSelected = isMicrophoneMuted,
+        )
+        PhoneCallButton(
+            icon = CompoundIcons.EndCall(),
+            label = stringResource(R.string.a11y_native_phone_call_end_android),
+            isDestructive = true,
+            onClick = onHangUp,
+        )
+    }
+}
+
+@Composable
+private fun PhoneCallBackground(phase: Color, peer: Color) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        if (size.maxDimension <= 0f) return@Canvas
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(phase.copy(alpha = 0.30f), Color.Transparent),
+                center = Offset(size.width * 0.24f, size.height * 0.30f),
+                radius = size.maxDimension * 0.73f,
+            ),
+        )
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(peer.copy(alpha = 0.18f), Color.Transparent),
+                center = Offset(size.width * 0.83f, size.height * 0.70f),
+                radius = size.maxDimension * 0.55f,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun PhoneCallAvatar(state: NativePhoneCallState, accent: Color, avatarSize: Dp) {
+    val ringLevel by animateFloatAsState(state.peerAudioLevel, label = "Peer audio level")
+    val displayName = state.displayName ?: stringResource(CommonStrings.common_voice_call)
+    Box(modifier = Modifier.size(avatarSize + 48.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val avatarRadius = avatarSize.toPx() / 2f
+            for (index in 1..3) {
+                drawCircle(
+                    color = accent.copy(alpha = (0.25f + ringLevel * 0.65f) / index),
+                    radius = avatarRadius + (index * (4f + ringLevel * 3f)).dp.toPx(),
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
+            }
+        }
+        Avatar(
+            avatarData = AvatarData(
+                id = state.peerId.orEmpty(),
+                name = displayName,
+                url = state.avatarUrl,
+                size = AvatarSize.IncomingCall,
+            ),
+            avatarType = AvatarType.User,
+            forcedAvatarSize = avatarSize,
+        )
+    }
+}
+
+@Composable
+private fun PhoneCallDetails(state: NativePhoneCallState) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val displayName = state.displayName ?: stringResource(CommonStrings.common_voice_call)
+        Text(
+            text = displayName,
+            style = ElementTheme.typography.fontHeadingMdBold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        state.peerId?.takeUnless { it == displayName }?.let { peerId ->
+            Text(
+                text = peerId,
+                color = ElementTheme.colors.textSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Crossfade(
+            targetState = state.status to state.connectedAtElapsedMs,
+            animationSpec = tween(180),
+            label = "Call status",
+        ) { (phase, connectedAt) ->
+            val label = when (phase) {
+                NativePhoneCallStatus.Calling -> R.string.screen_native_phone_call_calling_android
+                NativePhoneCallStatus.WaitingForAnswer -> R.string.screen_native_phone_call_waiting_android
+                NativePhoneCallStatus.Connecting -> R.string.screen_native_phone_call_connecting_android
+                NativePhoneCallStatus.Connected -> R.string.screen_native_phone_call_connected_android
+                NativePhoneCallStatus.Reconnecting -> R.string.screen_native_phone_call_reconnecting_android
+            }
+            Text(
+                text = if (connectedAt == null) stringResource(label) else rememberElapsedCallTime(connectedAt),
+                modifier = if (connectedAt == null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+                color = ElementTheme.colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberElapsedCallTime(connectedAtElapsedMs: Long): String {
+    if (LocalInspectionMode.current) return DateUtils.formatElapsedTime(0L)
+    fun elapsedSeconds() = (SystemClock.elapsedRealtime() - connectedAtElapsedMs).coerceAtLeast(0L) / 1000L
+
+    val activity = LocalActivity.current as? ComponentActivity
+    val seconds by produceState(elapsedSeconds(), connectedAtElapsedMs, activity) {
+        activity?.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = elapsedSeconds()
+                delay(1000L)
+            }
+        }
+    }
+    return DateUtils.formatElapsedTime(seconds)
+}
+
+@Composable
+private fun PhoneCallButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    isDestructive: Boolean = false,
+    isSelected: Boolean = false,
+    currentValue: String? = null,
+) {
+    val view = LocalView.current
+    FilledIconButton(
+        onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            onClick()
+        },
+        enabled = enabled,
+        modifier = Modifier.size(52.dp).semantics {
+            if (currentValue != null) stateDescription = currentValue
+        },
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = when {
+                isDestructive -> ElementTheme.colors.bgCriticalPrimary
+                isSelected -> ElementTheme.colors.bgAccentSelected
+                else -> ElementTheme.colors.bgActionSecondaryRest
+            },
+            contentColor = if (isDestructive) ElementTheme.colors.iconOnSolidPrimary else ElementTheme.colors.iconPrimary,
+        ),
+    ) {
+        Icon(imageVector = icon, contentDescription = label)
+    }
+}

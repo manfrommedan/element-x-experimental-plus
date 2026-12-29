@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Element Creations Ltd.
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
+  ~ See the LICENSE files in the repository root for full details.
+  -->
+<resources>
+    <string name="screen_native_phone_call_calling_android">"Calling…"</string>
+    <string name="screen_native_phone_call_waiting_android">"Waiting for an answer…"</string>
+    <string name="screen_native_phone_call_connecting_android">"Connecting…"</string>
+    <string name="screen_native_phone_call_reconnecting_android">"Reconnecting…"</string>
+    <string name="screen_native_phone_call_connected_android">"Connected"</string>
+    <string name="a11y_native_phone_call_audio_output_android">"Audio output"</string>
+    <string name="screen_native_phone_call_earpiece_android">"Earpiece"</string>
+    <string name="screen_native_phone_call_speaker_android">"Speaker"</string>
+    <string name="a11y_native_phone_call_enable_camera_android">"Turn on camera"</string>
+    <string name="a11y_native_call_face_light_android">"Face light"</string>
+    <string name="screen_native_phone_call_camera_permission_android">"Camera permission is off. You can enable it in Android Settings."</string>
+    <string name="a11y_native_phone_call_standard_controls_android">"Show standard call controls"</string>
+    <string name="a11y_native_phone_call_end_android">"End call"</string>
+    <string name="error_native_call_already_active_android">"You’re already in a call."</string>
+    <string name="error_native_call_open_android">"Couldn’t open the call. Try again."</string>
+</resources>

@@ -7,20 +7,49 @@
 
 package io.element.android.features.callnative.impl
 
+import android.Manifest
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.core.content.getSystemService
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.flowWithLifecycle
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import io.element.android.call.api.ElementCallController
+import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.impl.ElementCallPictureInPicture
 import io.element.android.call.ui.theme.ElementCallStyle
+import io.element.android.call.ui.theme.ElementCallTheme
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.theme.Theme
 import io.element.android.features.callnative.api.NativeCallScreenHost
+import io.element.android.features.callnative.impl.effects.NativeFaceLightLayer
+import io.element.android.features.callnative.impl.effects.supportsFaceLight
+import io.element.android.features.callnative.impl.phone.NativePhoneCallScreen
+import io.element.android.features.callnative.impl.phone.toNativePhoneCallState
 import io.element.android.features.lockscreen.api.LockScreenService
 import io.element.android.features.lockscreen.api.handleSecureFlag
+import io.element.android.libraries.designsystem.utils.KeepScreenOn
+import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.featureflag.api.FeatureFlags
 
 /**
  * App-scoped, like the call screen it serves: that screen can open over the lock screen with no
@@ -30,6 +59,7 @@ import io.element.android.features.lockscreen.api.handleSecureFlag
 class DefaultNativeCallScreenHost(
     private val controllers: ElementCallControllers,
     private val lockScreenService: LockScreenService,
+    private val featureFlagService: FeatureFlagService,
 ) : NativeCallScreenHost {
     override val elementCallController: ElementCallController?
         get() = controllers.withRunningCall()
@@ -43,6 +73,8 @@ class DefaultNativeCallScreenHost(
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     override fun onCallActivityCreated(activity: ComponentActivity, controller: ElementCallController) {
+        // Use the Activity's controller, not a fresh lookup which could select another session.
+        activity.window.decorView.setTag(R.id.native_phone_call_controller, controller)
         ElementCallPictureInPicture.attach(activity, controller)
         // As MainActivity does: with a PIN set, the call is kept out of screenshots of Recents too.
         lockScreenService.handleSecureFlag(activity)
@@ -50,9 +82,103 @@ class DefaultNativeCallScreenHost(
 
     @Composable
     override fun CallScreenContent(content: @Composable (style: ElementCallStyle?) -> Unit) {
+        val phoneStyleEnabled by remember { featureFlagService.isFeatureEnabledFlow(FeatureFlags.PhoneVoiceLayout) }.collectAsState(initial = false)
         // The call is always dark, and the style's avatars are drawn with Compound's colours.
         ElementTheme(theme = Theme.Dark, applySystemBarsUpdate = false) {
-            content(rememberElementXCallStyle())
+            val style = rememberElementXCallStyle()
+            val activity = LocalActivity.current as? ComponentActivity
+            val controller = activity?.window?.decorView?.getTag(R.id.native_phone_call_controller) as? ElementCallController
+            var showStandardControls by rememberSaveable { mutableStateOf(false) }
+            if (activity == null || controller == null) {
+                content(style)
+            } else {
+                val snapshot by remember(controller, activity) {
+                    controller.state.flowWithLifecycle(activity.lifecycle)
+                }.collectAsState(initial = controller.state.value)
+                val inPictureInPicture by controller.isInPictureInPicture.collectAsState()
+                val pictureInPictureEntry by controller.pictureInPictureEntry.collectAsState()
+                val call = snapshot
+                val phoneState = call?.takeIf { phoneStyleEnabled && !showStandardControls }?.toNativePhoneCallState()
+                if (call == null || phoneState == null || inPictureInPicture) {
+                    NativeFaceLightLayer(
+                        isAvailable = call?.supportsFaceLight(inPictureInPicture || pictureInPictureEntry != null) == true,
+                    ) {
+                        content(style)
+                    }
+                } else {
+                    PhoneCallSystemBars(activity)
+                    LaunchedEffect(controller) {
+                        // Keep the peer's speaking and media detail, but do not compose a video stream here.
+                        controller.setDetailWindow(MatrixRtcDetailWindow(ranks = 0..1))
+                        controller.setComposedTiles(emptySet())
+                    }
+                    val minimize = { minimizeCall(activity, controller) }
+                    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                        if (!activity.isFinishing && !activity.isDestroyed && controller.state.value?.callData == call.callData) {
+                            controller.setCameraPermissionGranted(granted)
+                        }
+                    }
+                    BackHandler(enabled = call.isMaximized, onBack = minimize)
+                    KeepScreenOn(keepScreenOn = call.isMaximized)
+                    ElementCallTheme(style = style) {
+                        NativePhoneCallScreen(
+                            state = phoneState,
+                            audioDevices = call.audioDevices,
+                            selectedAudioDevice = call.selectedAudioDevice,
+                            isMicrophoneMuted = call.isMicrophoneMuted,
+                            isCameraPermissionRefused = call.isCameraPermissionRefused,
+                            onToggleMicrophone = {
+                                controller.state.value?.let { controller.setMicrophoneMuted(!it.isMicrophoneMuted) }
+                            },
+                            onSelectAudioDevice = controller::selectAudioDevice,
+                            onEnableCamera = {
+                                if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                    // After joining, granting this explicitly also starts camera capture and promotes the call's foreground service.
+                                    controller.setCameraPermissionGranted(true)
+                                } else {
+                                    cameraPermission.launch(Manifest.permission.CAMERA)
+                                }
+                            },
+                            onMinimize = minimize,
+                            onShowStandardControls = { showStandardControls = true },
+                            onHangUp = controller::hangUp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun minimizeCall(activity: ComponentActivity, controller: ElementCallController) {
+        val keyguard = activity.getSystemService<KeyguardManager>()
+        if (keyguard?.isKeyguardLocked != true) {
+            controller.setMaximized(false)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            keyguard.requestDismissKeyguard(
+                activity,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() {
+                        if (!activity.isFinishing && !activity.isDestroyed) controller.setMaximized(false)
+                    }
+                },
+            )
+        } else {
+            controller.setMaximized(false)
+        }
+    }
+}
+
+@Composable
+private fun PhoneCallSystemBars(activity: ComponentActivity) {
+    DisposableEffect(activity) {
+        val insets = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        val lightStatusBars = insets.isAppearanceLightStatusBars
+        val lightNavigationBars = insets.isAppearanceLightNavigationBars
+        insets.isAppearanceLightStatusBars = false
+        insets.isAppearanceLightNavigationBars = false
+        onDispose {
+            insets.isAppearanceLightStatusBars = lightStatusBars
+            insets.isAppearanceLightNavigationBars = lightNavigationBars
         }
     }
 }
