@@ -18,6 +18,7 @@ import io.element.android.call.api.rtc.MatrixRtcLogLevel
 import io.element.android.call.api.rtc.MatrixRtcLoggingConfiguration
 import io.element.android.call.impl.ElementCallStack
 import io.element.android.call.ui.ElementCallActivity
+import io.element.android.features.call.api.CallSummaryStore
 import io.element.android.features.call.api.CurrentCallTracker
 import io.element.android.features.call.api.RingingCallTracker
 import io.element.android.features.callnative.api.MatrixRtcBackendFactory
@@ -94,6 +95,7 @@ class DefaultElementCallControllers(
     private val matrixClientProvider: MatrixClientProvider,
     private val backendFactory: MatrixRtcBackendFactory,
     private val currentCallTracker: CurrentCallTracker,
+    private val callSummaryStore: CallSummaryStore,
     private val ringingCallTracker: RingingCallTracker,
     private val appForegroundStateService: AppForegroundStateService,
     private val appPreferencesStore: AppPreferencesStore,
@@ -137,16 +139,16 @@ class DefaultElementCallControllers(
 
     private suspend fun build(client: MatrixClient): ElementCallStack {
         analytics.awaitConsent()
-        return ElementCallStack.Builder(context, backendFactory.create(client))
-            .lifecycleListener(
-                ElementXCallLifecycleListener(
-                    sessionId = client.sessionId,
-                    currentCallTracker = currentCallTracker,
-                    ringingCallTracker = ringingCallTracker,
-                    sessionCoroutineScope = client.sessionCoroutineScope,
-                    appForegroundStateService = appForegroundStateService,
-                )
-            )
+        val listener = ElementXCallLifecycleListener(
+            sessionId = client.sessionId,
+            currentCallTracker = currentCallTracker,
+            ringingCallTracker = ringingCallTracker,
+            sessionCoroutineScope = client.sessionCoroutineScope,
+            appForegroundStateService = appForegroundStateService,
+            callSummaryStore = callSummaryStore,
+        )
+        return ElementCallStack.Builder(context, listener.trackNotifications(backendFactory.create(client)))
+            .lifecycleListener(listener.withCallDuration())
             .roomContext(ElementXRoomContextProvider(client))
             .options(options())
             .analytics(analytics)

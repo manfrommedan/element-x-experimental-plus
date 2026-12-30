@@ -12,13 +12,34 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallData
+import io.element.android.call.api.ElementCallEndReason
+import io.element.android.call.api.ElementCallLifecycleListener
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.libraries.featureflag.api.FeatureFlagService
+import io.element.android.libraries.matrix.api.timeline.item.event.EventType
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import org.matrix.rtc.MatrixBackend
 
 // One decision per attempt: changing Labs cannot remove an active background mid-call.
 internal const val SUPPORTS_CAMERA_OFF_ANSWER = true
+
+internal fun ElementCallController.rollbackLaunch(request: ElementCallData) = cancelStart(request)
+
+internal val ElementCallEndReason.isLaunchRollback: Boolean get() = this == ElementCallEndReason.START_CANCELLED
+
+internal val ElementCallData.recordsSummary: Boolean get() = isNativePlusEnabled && isDm
+
+internal fun ElementXCallLifecycleListener.withCallDuration(): ElementCallLifecycleListener = object : ElementCallLifecycleListener by this {
+    override fun onCallDuration(callData: ElementCallData, durationMs: Long) = recordDuration(callData, durationMs)
+}
+
+internal fun ElementXCallLifecycleListener.trackNotifications(backend: MatrixBackend): MatrixBackend = object : MatrixBackend by backend {
+    override suspend fun sendRoomEvent(roomId: String, eventType: String, contentJson: String): String {
+        if (eventType != EventType.RTC_NOTIFICATION) return backend.sendRoomEvent(roomId, eventType, contentJson)
+        return sendNotification(roomId) { backend.sendRoomEvent(roomId, eventType, contentJson) }
+    }
+}
 
 internal val ElementCallSnapshot.nativeAttemptId: String? get() = attemptId
 

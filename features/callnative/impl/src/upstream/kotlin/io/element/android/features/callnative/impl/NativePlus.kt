@@ -12,12 +12,27 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallData
+import io.element.android.call.api.ElementCallEndReason
+import io.element.android.call.api.ElementCallLifecycleListener
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import org.matrix.rtc.MatrixBackend
 
 // Upstream has no per-attempt extensions. Only the host's UI can opt in.
 internal const val SUPPORTS_CAMERA_OFF_ANSWER = false
+
+internal fun ElementCallController.rollbackLaunch(request: ElementCallData) {
+    if (state.value?.callData === request) hangUp()
+}
+
+internal val ElementCallEndReason.isLaunchRollback: Boolean get() = false
+
+internal val ElementCallData.recordsSummary: Boolean get() = false
+
+internal fun ElementXCallLifecycleListener.withCallDuration(): ElementCallLifecycleListener = this
+
+internal fun ElementXCallLifecycleListener.trackNotifications(backend: MatrixBackend): MatrixBackend = backend
 
 internal val ElementCallSnapshot.nativeAttemptId: String? get() = connectedAtElapsedMs?.toString()
 

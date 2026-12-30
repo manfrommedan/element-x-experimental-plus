@@ -15,6 +15,7 @@ import androidx.core.content.getSystemService
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.call.api.CallData
+import io.element.android.features.call.api.CurrentCall
 import io.element.android.features.call.impl.notifications.RingingCallNotificationCreator
 import io.element.android.features.call.impl.notifications.aCallNotificationData
 import io.element.android.libraries.featureflag.api.FeatureFlagService
@@ -433,6 +434,42 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
     }
 
     @Test
+    fun `disposing an old WebView cannot clear its replacement or the next ring`() = runTest {
+        val foreground = FakeAppForegroundStateService()
+        val manager = createActiveCallManager(appForegroundStateService = foreground)
+        val first = CallData(A_SESSION_ID, A_ROOM_ID, true)
+        val second = first.copy()
+        assertThat(manager.joinedCall(first)).isTrue()
+        assertThat(manager.joinedCall(second)).isTrue()
+        manager.leaveWebCall(first)
+        assertThat(foreground.isInCall.value).isTrue()
+        assertThat(manager.activeCall.value?.callState).isEqualTo(CallState.InCall)
+        manager.leaveWebCall(second)
+        assertThat(foreground.isInCall.value).isFalse()
+        assertThat(manager.activeCall.value).isNull()
+        val ring = aCallNotificationData()
+        manager.registerIncomingCall(ring)
+        manager.leaveWebCall(second)
+        assertThat(manager.joinedCall(ring.copy(eventId = AN_EVENT_ID_2).toCallData())).isFalse()
+        assertThat(manager.activeCall.value?.ringingNotification()).isEqualTo(ring)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `native tracker is not reset when a delayed manager update runs after redial`() = runTest {
+        val service = DefaultCurrentCallService()
+        val manager = createActiveCallManager(defaultCurrentCallService = service)
+        val first = manager.beginAttempt(CallData(A_SESSION_ID, A_ROOM_ID, true))
+        manager.onCallJoined(first)
+        runCurrent()
+        manager.onCallEnded(first)
+        val next = CurrentCall.RoomCall(A_ROOM_ID_2)
+        service.onCallStarted(next)
+        runCurrent()
+        assertThat(service.currentCall.value).isEqualTo(next)
+    }
+
+    @Test
     fun `late native callbacks cannot replace a restored ring or end its call`() = runTest {
         val manager = createActiveCallManager()
         val ring = aCallNotificationData()
@@ -683,6 +720,7 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
     }
 
     private fun TestScope.createActiveCallManager(
+        defaultCurrentCallService: DefaultCurrentCallService = DefaultCurrentCallService(),
         matrixClientProvider: FakeMatrixClientProvider = FakeMatrixClientProvider(),
         onMissedCallNotificationHandler: FakeOnMissedCallNotificationHandler = FakeOnMissedCallNotificationHandler(),
         notificationManagerCompat: NotificationManagerCompat = mockk(relaxed = true),
@@ -704,7 +742,7 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
         ),
         notificationManagerCompat = notificationManagerCompat,
         matrixClientProvider = matrixClientProvider,
-        defaultCurrentCallService = DefaultCurrentCallService(),
+        defaultCurrentCallService = defaultCurrentCallService,
         appForegroundStateService = appForegroundStateService,
         imageLoaderHolder = FakeImageLoaderHolder(),
         systemClock = systemClock,

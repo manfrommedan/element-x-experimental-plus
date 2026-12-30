@@ -37,14 +37,11 @@ import io.element.android.libraries.architecture.runCatchingUpdatingState
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.di.annotations.AppCoroutineScope
-import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.core.EventId
-import io.element.android.libraries.matrix.api.sync.SyncState
 import io.element.android.libraries.matrix.api.timeline.item.event.EventType
 import io.element.android.libraries.matrix.api.widget.MatrixWidgetDriver
 import io.element.android.libraries.network.useragent.UserAgentProvider
 import io.element.android.services.analytics.api.ScreenTracker
-import io.element.android.services.appnavstate.api.AppForegroundStateService
 import io.element.android.services.toolbox.api.systemclock.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -69,11 +66,9 @@ class CallScreenPresenter(
     userAgentProvider: UserAgentProvider,
     private val clock: SystemClock,
     private val dispatchers: CoroutineDispatchers,
-    private val matrixClientsProvider: MatrixClientProvider,
     private val screenTracker: ScreenTracker,
     private val activeCallManager: ActiveCallManager,
     private val languageTagProvider: LanguageTagProvider,
-    private val appForegroundStateService: AppForegroundStateService,
     @AppCoroutineScope
     private val appCoroutineScope: CoroutineScope,
     private val widgetMessageSerializer: WidgetMessageSerializer,
@@ -111,9 +106,14 @@ class CallScreenPresenter(
         val theme = if (ElementTheme.isLightTheme) "light" else "dark"
 
         DisposableEffect(Unit) {
+            // A recreated screen may receive the same Parcelable. Each composition owns its
+            // own registration so a delayed disposal cannot clear its replacement.
+            val attempt = callData.copy()
             coroutineScope.launch {
-                // Sets the call as joined
-                activeCallManager.joinedCall(callData)
+                if (!activeCallManager.joinedCall(attempt)) {
+                    navigator.close()
+                    return@launch
+                }
                 fetchRoomCallUrl(
                     callData = callData,
                     urlState = urlState,
@@ -124,11 +124,10 @@ class CallScreenPresenter(
                 )
             }
             onDispose {
-                appCoroutineScope.launch { activeCallManager.hangUpCall(callData) }
+                appCoroutineScope.launch { activeCallManager.leaveWebCall(attempt) }
             }
         }
         screenTracker.TrackScreen(screen = MobileScreen.ScreenName.RoomCall)
-        HandleMatrixClientSyncState()
 
         callWidgetDriver.value?.let { driver ->
             LaunchedEffect(Unit) {
@@ -291,30 +290,6 @@ class CallScreenPresenter(
             phoneStyleEnabled.value = result.phoneStyleEnabled
             Timber.d("Call widget driver initialized for sessionId: ${callData.sessionId}, roomId: ${callData.roomId}")
             result.url
-        }
-    }
-
-    @Composable
-    private fun HandleMatrixClientSyncState() {
-        val coroutineScope = rememberCoroutineScope()
-        DisposableEffect(Unit) {
-            val client = matrixClientsProvider.getOrNull(callData.sessionId) ?: return@DisposableEffect onDispose {
-                Timber.w("No MatrixClient found for sessionId, can't send call notification: ${callData.sessionId}")
-            }
-            coroutineScope.launch {
-                Timber.d("Observing sync state in-call for sessionId: ${callData.sessionId}")
-                client.syncService.syncState
-                    .collect { state ->
-                        if (state != SyncState.Running) {
-                            appForegroundStateService.updateIsInCallState(true)
-                        }
-                    }
-            }
-            onDispose {
-                Timber.d("Stopped observing sync state in-call for sessionId: ${callData.sessionId}")
-                // Make sure we mark the call as ended in the app state
-                appForegroundStateService.updateIsInCallState(false)
-            }
         }
     }
 

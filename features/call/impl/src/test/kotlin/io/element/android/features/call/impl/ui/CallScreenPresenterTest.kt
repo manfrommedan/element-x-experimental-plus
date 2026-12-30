@@ -8,9 +8,6 @@
 
 package io.element.android.features.call.impl.ui
 
-import app.cash.molecule.RecompositionMode
-import app.cash.molecule.moleculeFlow
-import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.MobileScreen
 import io.element.android.features.call.api.CallData
@@ -22,17 +19,12 @@ import io.element.android.features.call.impl.utils.WidgetMessageSerializer
 import io.element.android.libraries.androidutils.json.DefaultJsonProvider
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
-import io.element.android.libraries.matrix.api.sync.SyncState
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_SESSION_ID
-import io.element.android.libraries.matrix.test.FakeMatrixClient
-import io.element.android.libraries.matrix.test.FakeMatrixClientProvider
-import io.element.android.libraries.matrix.test.sync.FakeSyncService
 import io.element.android.libraries.matrix.test.widget.FakeMatrixWidgetDriver
 import io.element.android.libraries.network.useragent.UserAgentProvider
 import io.element.android.services.analytics.api.ScreenTracker
 import io.element.android.services.analytics.test.FakeScreenTracker
-import io.element.android.services.appnavstate.test.FakeAppForegroundStateService
 import io.element.android.services.toolbox.api.systemclock.SystemClock
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.lambda.lambdaRecorder
@@ -40,9 +32,6 @@ import io.element.android.tests.testutils.lambda.value
 import io.element.android.tests.testutils.test
 import io.element.android.tests.testutils.testCoroutineDispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -251,52 +240,26 @@ class CallScreenPresenterTest {
     }
 
     @Test
-    fun `present - automatically sets the isInCall state when starting the call and disposing the screen`() = runTest {
-        val navigator = FakeCallScreenNavigator()
-        val widgetDriver = FakeMatrixWidgetDriver()
-        val startSyncLambda = lambdaRecorder<Result<Unit>> { Result.success(Unit) }
-        val syncService = FakeSyncService(SyncState.Idle).apply {
-            this.startSyncLambda = startSyncLambda
-        }
-        val matrixClient = FakeMatrixClient(syncService = syncService)
-        val appForegroundStateService = FakeAppForegroundStateService()
+    fun `disposing a WebView releases exactly the attempt it registered`() = runTest {
+        val original = CallData(A_SESSION_ID, A_ROOM_ID, false)
+        val joined = mutableListOf<CallData>()
+        val left = mutableListOf<CallData>()
         val presenter = createCallScreenPresenter(
-            callData = CallData(A_SESSION_ID, A_ROOM_ID, false),
-            widgetDriver = widgetDriver,
-            navigator = navigator,
-            dispatchers = testCoroutineDispatchers(useUnconfinedTestDispatcher = true),
-            matrixClientsProvider = FakeMatrixClientProvider(getClient = { Result.success(matrixClient) }),
+            callData = original,
+            activeCallManager = FakeActiveCallManager(
+                joinedCallResult = { joined.add(it) },
+                hangUpCallResult = { call, _ -> left.add(call) },
+            ),
             screenTracker = FakeScreenTracker {},
-            appForegroundStateService = appForegroundStateService,
         )
-        val hasRun = Mutex(true)
-        val job = launch {
-            moleculeFlow(RecompositionMode.Immediate) {
-                presenter.present()
-            }.collect {
-                hasRun.unlock()
-            }
+        presenter.test {
+            awaitItem()
+            advanceTimeBy(5)
+            cancelAndIgnoreRemainingEvents()
         }
-
-        appForegroundStateService.isInCall.test {
-            // The initial isInCall state will always be false
-            assertThat(awaitItem()).isFalse()
-
-            // Wait until the call starts
-            hasRun.lock()
-
-            // Then it'll be true once the call is active
-            assertThat(awaitItem()).isTrue()
-
-            // If we dispose the screen
-            job.cancelAndJoin()
-
-            // The isInCall state is now false
-            assertThat(awaitItem()).isFalse()
-
-            // And there are no more events
-            ensureAllEventsConsumed()
-        }
+        advanceTimeBy(5)
+        assertThat(joined.single()).isNotSameInstanceAs(original)
+        assertThat(left.single()).isSameInstanceAs(joined.single())
     }
 
     private fun TestScope.createCallScreenPresenter(
@@ -305,10 +268,8 @@ class CallScreenPresenterTest {
         widgetDriver: FakeMatrixWidgetDriver = FakeMatrixWidgetDriver(),
         widgetProvider: FakeCallWidgetProvider = FakeCallWidgetProvider(widgetDriver),
         dispatchers: CoroutineDispatchers = testCoroutineDispatchers(),
-        matrixClientsProvider: FakeMatrixClientProvider = FakeMatrixClientProvider(),
         activeCallManager: FakeActiveCallManager = FakeActiveCallManager(),
         screenTracker: ScreenTracker = FakeScreenTracker(),
-        appForegroundStateService: FakeAppForegroundStateService = FakeAppForegroundStateService(),
         callSummaryStore: CallSummaryStore = FakeCallSummaryStore(),
     ): CallScreenPresenter {
         val userAgentProvider = object : UserAgentProvider {
@@ -324,11 +285,9 @@ class CallScreenPresenterTest {
             userAgentProvider = userAgentProvider,
             clock = clock,
             dispatchers = dispatchers,
-            matrixClientsProvider = matrixClientsProvider,
             activeCallManager = activeCallManager,
             screenTracker = screenTracker,
             languageTagProvider = FakeLanguageTagProvider("en-US"),
-            appForegroundStateService = appForegroundStateService,
             appCoroutineScope = backgroundScope,
             widgetMessageSerializer = WidgetMessageSerializer(DefaultJsonProvider()),
             callSummaryStore = callSummaryStore,

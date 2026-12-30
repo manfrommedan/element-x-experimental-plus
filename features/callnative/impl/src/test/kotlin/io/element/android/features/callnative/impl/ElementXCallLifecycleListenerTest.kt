@@ -12,13 +12,19 @@ import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.id.RoomId
+import io.element.android.call.test.FakeMatrixBackend
+import io.element.android.features.call.api.CallSummary
+import io.element.android.features.call.api.CallSummaryStore
 import io.element.android.features.call.api.CurrentCall
 import io.element.android.features.call.test.FakeCurrentCallTracker
 import io.element.android.features.call.test.FakeRingingCallTracker
+import io.element.android.libraries.matrix.api.core.EventId
+import io.element.android.libraries.matrix.api.timeline.item.event.EventType
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.services.appnavstate.test.FakeAppForegroundStateService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -26,6 +32,71 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ElementXCallLifecycleListenerTest {
+    private val saved = mutableMapOf<EventId, CallSummary>()
+    private val summaries = object : CallSummaryStore {
+        override suspend fun save(eventId: EventId, summary: CallSummary) {
+            saved[eventId] = summary
+        }
+
+        override fun observe(eventId: EventId) = flowOf(saved[eventId])
+    }
+
+    @Test
+    fun `launch rollback releases sync but leaves an unanswered ring available for retry`() = runTest {
+        val rollback = ElementCallEndReason.entries.firstOrNull { it.isLaunchRollback } ?: return@runTest
+        val tracker = FakeRingingCallTracker()
+        val foreground = FakeAppForegroundStateService()
+        val listener = createListener(ringingCallTracker = tracker, appForegroundStateService = foreground)
+        val request = A_CALL.copy(isStartingCall = false, isDm = true).withNativePlus()
+        listener.onCallStarted(request)
+        listener.onCallEnded(request, rollback)
+        runCurrent()
+        assertThat(tracker.ended).isEmpty()
+        assertThat(foreground.isInCall.value).isFalse()
+        assertThat(saved).isEmpty()
+    }
+
+    @Test
+    fun `only RTC notifications supply event ids for unanswered calls`() = runTest {
+        val listener = createListener()
+        val request = A_CALL.copy(isDm = true).withNativePlus()
+        val backend = listener.trackNotifications(FakeMatrixBackend(sendRoomEventResult = { _, type, _ ->
+            if (type == EventType.RTC_NOTIFICATION) "\$ring" else "\$other"
+        }))
+        listener.onCallStarted(request)
+        assertThat(backend.sendRoomEvent(request.roomId.value, "m.room.message", "{}")).isEqualTo("\$other")
+        assertThat(backend.sendRoomEvent(request.roomId.value, EventType.RTC_NOTIFICATION, "{}")).isEqualTo("\$ring")
+        listener.onCallEnded(request, ElementCallEndReason.UNANSWERED)
+        runCurrent()
+        if (request.recordsSummary) {
+            assertThat(saved).containsExactly(EventId("\$ring"), CallSummary.NoAnswer)
+        } else {
+            assertThat(saved).isEmpty()
+        }
+    }
+
+    @Test
+    fun `only the owning direct call receives its notification and connected duration`() = runTest {
+        val listener = createListener()
+        val request = A_CALL.copy(isDm = true).withNativePlus()
+        val retry = request.copy()
+        listener.onCallStarted(request)
+        listener.sendNotification(request.roomId.value) {
+            listener.onCallEnded(request, ElementCallEndReason.LEFT)
+            listener.onCallStarted(retry)
+            "\$old"
+        }
+        listener.sendNotification(retry.roomId.value) { "\$new" }
+        listener.recordDuration(retry, 4_500)
+        listener.onCallEnded(retry, ElementCallEndReason.LEFT)
+        runCurrent()
+        if (request.recordsSummary) {
+            assertThat(saved).containsExactly(EventId("\$new"), CallSummary.Connected(4))
+        } else {
+            assertThat(saved).isEmpty()
+        }
+    }
+
     @Test
     fun `a started call is reported as the current call, and cleared when it ends`() = runTest {
         val currentCallTracker = FakeCurrentCallTracker()
@@ -128,6 +199,7 @@ class ElementXCallLifecycleListenerTest {
         ringingCallTracker = ringingCallTracker,
         sessionCoroutineScope = this,
         appForegroundStateService = appForegroundStateService,
+        callSummaryStore = summaries,
     )
 
     private companion object {

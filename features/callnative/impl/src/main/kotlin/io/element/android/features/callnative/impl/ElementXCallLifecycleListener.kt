@@ -12,9 +12,13 @@ import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.ElementCallLifecycleListener
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.features.call.api.CallData
+import io.element.android.features.call.api.CallSummary
+import io.element.android.features.call.api.CallSummaryStore
 import io.element.android.features.call.api.CurrentCall
 import io.element.android.features.call.api.CurrentCallTracker
 import io.element.android.features.call.api.RingingCallTracker
+import io.element.android.libraries.core.extensions.runCatchingExceptions
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.services.appnavstate.api.AppForegroundStateService
@@ -37,10 +41,33 @@ class ElementXCallLifecycleListener(
     private val ringingCallTracker: RingingCallTracker,
     private val sessionCoroutineScope: CoroutineScope,
     private val appForegroundStateService: AppForegroundStateService,
+    private val callSummaryStore: CallSummaryStore,
 ) : ElementCallLifecycleListener {
     override val isAppInForeground: Flow<Boolean> = appForegroundStateService.isInForeground
-    private class Attempt(val request: ElementCallData, val tracked: CallData)
+    private class Attempt(val request: ElementCallData, val tracked: CallData) {
+        var joined = false
+        var durationMs: Long? = null
+        var eventId = tracked.notifyEventId.takeUnless { request.isStartingCall }
+    }
+
     private var attempt: Attempt? = null
+
+    @Synchronized
+    internal fun recordDuration(request: ElementCallData, durationMs: Long) {
+        attempt?.takeIf { it.request === request }?.durationMs = durationMs
+    }
+
+    /** Capture the owner before suspending on the homeserver, never on receipt of the response. */
+    internal suspend fun sendNotification(roomId: String, send: suspend () -> String): String {
+        val owner = synchronized(this) {
+            attempt?.takeIf { it.request.isStartingCall && it.request.roomId.value == roomId && it.request.recordsSummary }
+        }
+        val eventId = send()
+        synchronized(this) {
+            if (owner != null && attempt === owner && owner.eventId == null) owner.eventId = eventId
+        }
+        return eventId
+    }
 
     @Synchronized
     override fun onCallStarted(callData: ElementCallData) {
@@ -54,7 +81,8 @@ class ElementXCallLifecycleListener(
     @Synchronized
     override fun onCallJoined(callData: ElementCallData) {
         val current = attempt ?: return
-        if (current.request !== callData) return
+        if (current.request !== callData || current.joined) return
+        current.joined = true
         // Enter the manager's FIFO mutex in callback order, even on a multi-threaded session scope.
         sessionCoroutineScope.launch(start = CoroutineStart.UNDISPATCHED) { ringingCallTracker.onCallJoined(current.tracked) }
     }
@@ -66,10 +94,27 @@ class ElementXCallLifecycleListener(
         Timber.i("Native call ended: $reason")
         currentCallTracker.onCallEnded()
         attempt = null
-        if (ended != null) {
+        // A failed Activity launch is not a decline. Leave the original ring and its timeout
+        // intact for a retry, but always clear an attempt that reached InCall.
+        if (ended != null && (ended.joined || !reason.isLaunchRollback)) {
             sessionCoroutineScope.launch(start = CoroutineStart.UNDISPATCHED) { ringingCallTracker.onCallEnded(ended.tracked) }
         }
         appForegroundStateService.updateIsInCallState(false)
+        if (ended != null && !reason.isLaunchRollback && ended.request.recordsSummary) saveSummary(ended, reason)
+    }
+
+    private fun saveSummary(ended: Attempt, reason: ElementCallEndReason) {
+        val eventId = ended.eventId ?: return
+        val duration = ended.durationMs
+        val summary = when {
+            duration != null -> CallSummary.Connected((duration / 1_000).coerceAtLeast(1))
+            reason == ElementCallEndReason.UNANSWERED || reason == ElementCallEndReason.DECLINED -> CallSummary.NoAnswer
+            else -> return
+        }
+        sessionCoroutineScope.launch {
+            runCatchingExceptions { callSummaryStore.save(EventId(eventId), summary) }
+                .onFailure { Timber.w("Native call summary could not be saved") }
+        }
     }
 
     private fun ElementCallData.roomId() = RoomId(roomId.value)

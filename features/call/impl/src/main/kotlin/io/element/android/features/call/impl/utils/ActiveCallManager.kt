@@ -54,9 +54,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -101,7 +99,10 @@ interface ActiveCallManager {
      *
      * @param callData The data about the call.
      */
-    suspend fun joinedCall(callData: CallData)
+    suspend fun joinedCall(callData: CallData): Boolean
+
+    /** Only the WebView instance that registered this exact attempt can release it. */
+    suspend fun leaveWebCall(attempt: CallData)
 }
 
 @SingleIn(AppScope::class)
@@ -151,10 +152,10 @@ class DefaultActiveCallManager(
     override val activeCall = MutableStateFlow<ActiveCall?>(null)
 
     private val mutex = Mutex()
+    private var webAttempt: CallData? = null
 
     init {
         observeRingingCall()
-        observeCurrentCall()
     }
 
     override suspend fun registerIncomingCall(notificationData: CallNotificationData, restoringAnswer: Boolean) {
@@ -257,6 +258,7 @@ class DefaultActiveCallManager(
             if (notificationData != null && notificationData.expirationTimestamp <= systemClock.epochMillis()) return
             val current = activeCall.value
             if (nativeAttempt && current?.belongsTo(callData) != true) return
+            if (!nativeAttempt && current?.callState == CallState.InCall) return
             if (current == null && (!allowUntrackedNotification || notificationData == null)) return
             val currentData = current?.callData ?: callData
             val currentRing = if (current == null) notificationData else current.ringingNotification()
@@ -284,8 +286,25 @@ class DefaultActiveCallManager(
         }
     }
 
-    override suspend fun joinedCall(callData: CallData) = mutex.withLock {
+    override suspend fun joinedCall(callData: CallData): Boolean = mutex.withLock {
+        val current = activeCall.value
+        if (current?.ringingNotification() != null && !current.belongsTo(callData)) return@withLock false
+        if (current?.callState == CallState.InCall && webAttempt != callData) return@withLock false
+        webAttempt = callData
         markJoined(callData)
+        // Native calls report directly from ElementXCallLifecycleListener. Do not replay those
+        // events from a delayed StateFlow collector after the next call has started.
+        defaultCurrentCallService.onCallStarted(CurrentCall.RoomCall(callData.roomId))
+        appForegroundStateService.updateIsInCallState(true)
+        true
+    }
+
+    override suspend fun leaveWebCall(attempt: CallData) = mutex.withLock {
+        if (webAttempt !== attempt) return@withLock
+        webAttempt = null
+        activeCall.value = null
+        defaultCurrentCallService.onCallEnded()
+        appForegroundStateService.updateIsInCallState(false)
     }
 
     private fun markJoined(callData: CallData) {
@@ -401,21 +420,6 @@ class DefaultActiveCallManager(
                 }
             }
         }
-    }
-
-    private fun observeCurrentCall() {
-        var wasInCall = false
-        activeCall
-            .onEach { value ->
-                val isInCall = value?.callState == CallState.InCall
-                if (value != null && isInCall) {
-                    defaultCurrentCallService.onCallStarted(CurrentCall.RoomCall(value.callData.roomId))
-                } else if (wasInCall) {
-                    defaultCurrentCallService.onCallEnded()
-                }
-                wasInCall = isInCall
-            }
-            .launchIn(coroutineScope)
     }
 }
 

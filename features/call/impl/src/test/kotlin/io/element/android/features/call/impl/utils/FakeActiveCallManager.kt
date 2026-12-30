@@ -37,7 +37,10 @@ class FakeActiveCallManager(
 
     override suspend fun joinedCall(callData: CallData) = simulateLongTask {
         joinedCallResult(callData)
+        true
     }
+
+    override suspend fun leaveWebCall(attempt: CallData) = hangUpCall(attempt)
 
     fun setActiveCall(value: ActiveCall?) {
         this.activeCall.value = value

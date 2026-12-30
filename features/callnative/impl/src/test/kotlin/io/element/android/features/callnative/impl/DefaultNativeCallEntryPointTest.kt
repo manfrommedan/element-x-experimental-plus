@@ -375,6 +375,7 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
 
     @Test
     fun `failed activity launch rolls back only the newly created incoming attempt`() = runTest {
+        grantMicrophonePermission()
         val controller = FakeElementCallController()
         val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
             override fun startActivity(intent: Intent, options: android.os.Bundle?) = throw ActivityNotFoundException()
@@ -385,6 +386,7 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         runCurrent()
         controller.state.value = ElementCallSnapshot(controller.startedCalls.single(), ElementCallConnection.RequestingPermission)
         assertThat(answer.await()).isFalse()
+        assertThat(controller.microphonePermissionAnswers).isEmpty()
         assertThat(controller.hangUpCount).isEqualTo(1)
         controller.state.value = ElementCallSnapshot(EXISTING_CALL, ElementCallConnection.Connected)
         assertThat(entry.answerIncoming(incoming) { true }).isFalse()

@@ -116,11 +116,12 @@ class DefaultNativeCallEntryPoint(
         val request = callData.toNativeRequest()
         if (!isStillRinging()) return false
         return controller.openNewCall(request) {
-            if (hasMicrophonePermission()) controller.setMicrophonePermissionGranted(true)
+            if (callData.notifyEventId == null && hasMicrophonePermission()) controller.setMicrophonePermissionGranted(true)
             if (withTimeoutOrNull(CALL_STATE_TIMEOUT) { controller.state.first { it != null } } == null) {
                 Timber.w("NativeCall: no call state after $CALL_STATE_TIMEOUT, not opening the call screen")
                 return@openNewCall LaunchResult.Failed
             }
+            if (callData.notifyEventId != null && controller.state.value?.callData !== request) return@openNewCall LaunchResult.Busy
             if (isStillRinging()) LaunchResult.Opened else LaunchResult.Expired
         } == LaunchResult.Opened
     }
@@ -139,8 +140,7 @@ class DefaultNativeCallEntryPoint(
             }
             return result
         } finally {
-            // Equal data may belong to a different attempt in the same room.
-            if (!opened && state.value?.callData === request) hangUp()
+            if (!opened) rollbackLaunch(request)
         }
     }
 
@@ -186,7 +186,9 @@ class DefaultNativeCallEntryPoint(
             if (current.callData != request || current.connection == ElementCallConnection.Ended) return@openNewCall LaunchResult.Failed
             if (callData.startVideoMuted && current.callData !== request) return@openNewCall LaunchResult.Busy
             if (!isStillRinging()) return@openNewCall LaunchResult.Expired
-            if (!current.isMicrophonePermissionGranted &&
+            // For an incoming call the Activity grants the microphone after it opens. Joining
+            // earlier would consume the ring even if Android rejected the Activity launch.
+            if (callData.notifyEventId == null && !current.isMicrophonePermissionGranted &&
                 (current.connection == ElementCallConnection.RequestingPermission || current.connection is ElementCallConnection.Lobby) &&
                 hasMicrophonePermission()
             ) {
