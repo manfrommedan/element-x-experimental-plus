@@ -132,7 +132,7 @@ class DefaultNativeCallScreenHost(
                         if (!activity.isFinishing && !activity.isDestroyed && current != null && requestedFor != null &&
                             current.nativeAttemptId == requestedFor && current.isMaximized && !current.isCameraEnabled
                         ) {
-                            controller.setCameraPermissionGranted(granted)
+                            if (granted) controller.enablePhoneCamera() else controller.setCameraPermissionGranted(false)
                         }
                     }
                     BackHandler(enabled = call.isMaximized, onBack = minimize)
@@ -153,8 +153,7 @@ class DefaultNativeCallScreenHost(
                             onEnableCamera = {
                                 val permission = Manifest.permission.CAMERA
                                 if (ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED) {
-                                    // After joining, granting this explicitly also starts camera capture and promotes the call's foreground service.
-                                    controller.setCameraPermissionGranted(true)
+                                    controller.enablePhoneCamera()
                                 } else if (call.isCameraPermissionRefused && !activity.shouldShowRequestPermissionRationale(permission)) {
                                     whenUnlocked(activity) { activity.openAppSettingsPage() }
                                 } else if (cameraRequestedFor == null && attemptId != null) {

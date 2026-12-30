@@ -43,6 +43,10 @@ internal fun ElementXCallLifecycleListener.trackNotifications(backend: MatrixBac
 
 internal val ElementCallSnapshot.nativeAttemptId: String? get() = attemptId
 
+internal val ElementCallSnapshot.voiceRequested: Boolean get() = prefersVoiceLayout
+
+internal fun ElementCallController.enablePhoneCamera() = enableCameraWithPermission()
+
 internal fun ElementCallData.withNativePlus(startVideoMuted: Boolean = false): ElementCallData = copy(
     isNativePlusEnabled = true,
     startVideoMuted = startVideoMuted,

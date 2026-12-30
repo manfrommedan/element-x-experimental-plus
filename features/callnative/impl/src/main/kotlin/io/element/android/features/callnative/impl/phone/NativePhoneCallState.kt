@@ -17,6 +17,7 @@ import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
+import io.element.android.features.callnative.impl.voiceRequested
 import kotlin.math.roundToInt
 
 internal data class NativePhoneCallState(
@@ -70,10 +71,9 @@ internal enum class NativePhoneCallStatus {
  */
 internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState? {
     if (!callData.isDm ||
-        callData.intent != MatrixRtcCallIntent.AUDIO ||
-        settledIntent == MatrixRtcCallIntent.VIDEO ||
+        (!voiceRequested && (callData.intent != MatrixRtcCallIntent.AUDIO || settledIntent == MatrixRtcCallIntent.VIDEO || hasVideo)) ||
         !isMicrophonePermissionGranted ||
-        hasVideo ||
+        isCameraEnabled ||
         isScreenSharing ||
         memberCount > 2 ||
         roster.order.any { it.id.kind == MatrixRtcTileKind.SCREEN_SHARE } ||
