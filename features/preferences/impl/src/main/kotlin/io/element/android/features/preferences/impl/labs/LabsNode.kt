@@ -16,7 +16,9 @@ import com.bumble.appyx.core.plugin.Plugin
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
+import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
+import io.element.android.libraries.architecture.inputs
 import io.element.android.libraries.di.SessionScope
 
 @ContributesNode(SessionScope::class)
@@ -26,18 +28,25 @@ class LabsNode(
     @Assisted plugins: List<Plugin>,
     private val presenter: LabsPresenter,
 ) : Node(buildContext, plugins = plugins) {
+    data class Inputs(val category: LabsCategory?) : NodeInputs
+
     interface Callback : Plugin {
+        fun onOpenCategory(category: LabsCategory)
         fun onDone()
     }
 
     val callback: Callback = callback()
+    private val inputs = inputs<Inputs>()
 
     @Composable
     override fun View(modifier: Modifier) {
         val state = presenter.present()
         LabsView(
             state = state,
+            category = inputs.category,
+            onOpenCategory = callback::onOpenCategory,
             onBack = callback::onDone,
+            modifier = modifier,
         )
     }
 }

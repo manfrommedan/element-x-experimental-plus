@@ -7,19 +7,28 @@
   -->
 
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Labs toggle: phone-style 1:1 voice call layout. -->
-    <string name="screen_labs_native_plus_description_android">"Adds phone controls and face light to native calls. Compatible builds also include backgrounds, video swapping and call sounds."</string>
-    <string name="screen_labs_enable_phone_voice_layout">"Phone-style voice calls"</string>
-    <string name="screen_labs_enable_phone_voice_layout_description">"Use a classic phone-style layout for 1:1 voice calls."</string>
+    <string name="screen_labs_section_messages_android">"Messages and media"</string>
+    <string name="error_labs_save_android">"Could not save this setting. Please try again."</string>
+    <string name="screen_labs_section_interface_android">"Interface and notifications"</string>
+    <string name="screen_labs_mode_web_android">"Next call: Element Call (WebView)"</string>
+    <string name="screen_labs_mode_native_android">"Next call: standard native"</string>
+    <string name="screen_labs_mode_native_plus_android">"Next call: Native+"</string>
+    <string name="screen_labs_requires_native_android">"Enable native Element Call to use Native+."</string>
+    <string name="screen_labs_requires_native_plus_android">"Enable Native+ to customise native calls. Your preference is saved."</string>
+    <string name="screen_labs_standard_lock_screen_android">"Standard native calls allow answering without unlocking. Enable Native+ to change this."</string>
+    <string name="screen_labs_requires_grouped_media_android">"Turn off “A message per picture” to use gallery messages."</string>
+    <string name="screen_labs_native_plus_description_android">"Use phone controls and face light in native calls. Compatible builds also support backgrounds, call sounds and screen sharing."</string>
+    <string name="screen_labs_enable_phone_voice_layout">"Phone-style call controls"</string>
+    <string name="screen_labs_enable_phone_voice_layout_description">"Show a voice call button in group chats and use the phone layout for web calls. Native+ has its own call screen."</string>
     <string name="screen_labs_enable_video_notes">"Video notes"</string>
     <string name="screen_labs_enable_video_notes_description">"Record and view MSC4546 video notes as circles. Turn off to use voice recording and regular video messages."</string>
     <string name="screen_labs_enable_proximity_earpiece">"Earpiece playback by proximity"</string>
     <string name="screen_labs_enable_proximity_earpiece_description">"Switch voice and video note playback to the earpiece while you hold the phone to your ear."</string>
     <!-- Labs toggle: send a batch of attachments as one message per file. -->
     <string name="screen_labs_enable_send_media_as_separate_messages">"A message per picture"</string>
-    <string name="screen_labs_enable_send_media_as_separate_messages_description">"A batch of pictures leaves as one message per picture, which every client can render, and each one can be deleted or forwarded on its own. Turn this off, and turn on \"Gallery messages\" in the Element Labs section, to send the batch as a single collage instead: prettier here, but a client without MSC4274 support (element-web among them) shows text instead of the pictures."</string>
+    <string name="screen_labs_enable_send_media_as_separate_messages_description">"Send files separately so each can be forwarded or deleted on its own. This takes priority over gallery messages."</string>
     <!-- Labs toggle (upstream flag): description that names the dependency on our message-per-file flag. -->
-    <string name="screen_labs_enable_gallery_separate_note">"Send multiple images or videos as one collage. Stable here, but a client without MSC4274 support (element-web among them) shows text instead of the pictures. While \"A message per picture\" is on, batches still leave one file at a time: turn that off to use the collage."</string>
+    <string name="screen_labs_enable_gallery_separate_note">"Send images or videos as one collage. Apps without MSC4274 support may show only text."</string>
     <!-- Labs toggle: copy Matrix ID shortcut in settings header. -->
     <string name="screen_labs_enable_share_mxid_shortcut">"Copy Matrix ID from settings"</string>
     <string name="screen_labs_enable_share_mxid_shortcut_description">"Adds a copy button next to your Matrix ID in the settings header so you can share it in one tap."</string>
@@ -33,7 +42,7 @@
     <string name="screen_labs_enable_favorites_pinned_to_top_description">"Show your favourite rooms in their own section above the rest of the chat list, like SchildiChat or Telegram pinned chats."</string>
     <!-- Labs toggle: phone-style incoming call screen. -->
     <string name="screen_labs_enable_phone_incoming_call">"Phone-style incoming calls"</string>
-    <string name="screen_labs_enable_phone_incoming_call_description">"Show a full-screen ringing call with ringtone, answerable over the lock screen, when a call comes in, instead of a quiet heads-up notification. Voice and video calls are labelled distinctly."</string>
+    <string name="screen_labs_enable_phone_incoming_call_description">"Show the incoming call screen with a ringtone while using the app. In the background, Android controls call notifications."</string>
     <!-- Labs toggle: join an ongoing call from the chat list. -->
     <string name="screen_labs_enable_room_list_call_shortcut">"Join calls from the chat list"</string>
     <string name="screen_labs_enable_room_list_call_shortcut_description">"Tap the call icon on a room in the chat list to join its ongoing call right away, like WhatsApp or Telegram."</string>
@@ -52,7 +61,6 @@
     <string name="screen_advanced_settings_geoapify_api_key_description">"Paste a free Geoapify API key (geoapify.com, 3000 requests/day) to enable the Location attachment and render maps in chat. The key is stored locally on this device and overrides the bundled one. Leave empty to use the bundled key."</string>
     <string name="screen_advanced_settings_geoapify_api_key_set">"Personal API key in use. Location attachment is enabled."</string>
     <!-- Labs section headers. -->
-    <string name="screen_labs_section_make_element_better">"Like ElementX, but better"</string>
     <string name="screen_labs_section_calls">"Calls"</string>
     <string name="screen_labs_section_upstream">"Element Labs"</string>
 

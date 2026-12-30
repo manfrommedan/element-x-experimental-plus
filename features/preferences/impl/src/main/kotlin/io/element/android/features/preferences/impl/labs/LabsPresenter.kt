@@ -12,18 +12,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import dev.zacsweers.metro.Inject
-import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.preferences.impl.R
 import io.element.android.features.preferences.impl.model.EnabledFeature
 import io.element.android.features.preferences.impl.tasks.ClearCacheUseCase
 import io.element.android.libraries.architecture.Presenter
+import io.element.android.libraries.core.extensions.runCatchingExceptions
+import io.element.android.libraries.designsystem.icons.CompoundDrawables
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -31,7 +30,11 @@ import io.element.android.libraries.featureflag.ui.model.FeatureUiModel
 import io.element.android.services.toolbox.api.strings.StringProvider
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Inject
 class LabsPresenter(
@@ -42,36 +45,42 @@ class LabsPresenter(
     @Composable
     override fun present(): LabsState {
         val coroutineScope = rememberCoroutineScope()
-        val enabledFeatures = remember {
-            mutableStateListOf<EnabledFeature>()
-        }
+        val writes = remember { Mutex() }
+        var enabledFeatures by remember { mutableStateOf(emptyList<EnabledFeature>()) }
+        var showSaveError by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
-            featureFlagService.getAvailableFeatures(isInLabs = true)
-                .forEach { feature ->
-                    enabledFeatures.add(EnabledFeature(feature, featureFlagService.isFeatureEnabled(feature)))
-                }
+            val features = featureFlagService.getAvailableFeatures(isInLabs = true)
+            val flows = features.map { feature ->
+                featureFlagService.isFeatureEnabledFlow(feature).map { EnabledFeature(feature, it) }
+            }
+            combine(flows) { it.toList() }.collect { enabledFeatures = it }
         }
         var isApplyingChanges by remember { mutableStateOf(false) }
         val featureUiModels = createUiModels(enabledFeatures)
         val sections = remember(featureUiModels) {
-            buildSections(enabledFeatures, featureUiModels)
+            featureUiModels.labsSections()
         }
 
         fun handleEvent(event: LabsEvent) {
             when (event) {
+                LabsEvent.DismissSaveError -> showSaveError = false
                 is LabsEvent.ToggleFeature -> coroutineScope.launch {
-                    val featureIndex = enabledFeatures.indexOfFirst { it.feature.key == event.feature.key }.takeIf { it != -1 } ?: return@launch
-                    val enabledFeature = enabledFeatures[featureIndex]
-                    val feature = enabledFeature.feature
-                    val newValue = enabledFeature.isEnabled.not()
-                    if (featureFlagService.setFeatureEnabled(feature, newValue)) {
-                        enabledFeatures[featureIndex] = enabledFeatures[featureIndex].copy(isEnabled = newValue)
-                        when (feature.key) {
-                            FeatureFlags.Threads.key -> {
-                                // Threads require a cache clear to recreate the event cache
-                                clearCacheUseCase()
-                                isApplyingChanges = true
-                            }
+                    writes.withLock {
+                        if (isApplyingChanges || showSaveError) return@withLock
+                        val feature = enabledFeatures.firstOrNull { it.feature.key == event.feature.key }?.feature ?: return@withLock
+                        // A queued tap can run before the previous write reaches the UI.
+                        val saved = runCatchingExceptions {
+                            if (labsRestriction(feature.key) { featureFlagService.isFeatureEnabled(it) } != null) return@withLock
+                            val target = !featureFlagService.isFeatureEnabled(feature)
+                            featureFlagService.setFeatureEnabled(feature, target) && featureFlagService.isFeatureEnabled(feature) == target
+                        }.getOrDefault(false)
+                        if (!saved) {
+                            showSaveError = true
+                            return@withLock
+                        }
+                        if (feature.key == FeatureFlags.Threads.key) {
+                            clearCacheUseCase()
+                            isApplyingChanges = true
                         }
                     }
                 }
@@ -80,54 +89,14 @@ class LabsPresenter(
         return LabsState(
             sections = sections,
             isApplyingChanges = isApplyingChanges,
+            showSaveError = showSaveError,
             eventSink = ::handleEvent,
         )
     }
 
-    private fun buildSections(
-        enabledFeatures: SnapshotStateList<EnabledFeature>,
-        uiModels: ImmutableList<FeatureUiModel>,
-    ): ImmutableList<LabsSection> {
-        val byKey = uiModels.associateBy { it.key }
-        // Categorise each feature; anything not categorised falls into the upstream Labs bucket.
-        val callsKeys = setOf(
-            FeatureFlags.NativeCall.key,
-            FeatureFlags.NativeCallPlus.key,
-            FeatureFlags.PhoneVoiceLayout.key,
-            FeatureFlags.PhoneIncomingCall.key,
-            FeatureFlags.RoomListCallShortcut.key,
-            FeatureFlags.AnswerCallOnLockScreen.key,
-        )
-        val ourImprovementsKeys = setOf(
-            FeatureFlags.VideoNotes.key,
-            FeatureFlags.ProximityEarpiecePlayback.key,
-            FeatureFlags.SendMediaAsSeparateMessages.key,
-            FeatureFlags.ShareMxidShortcut.key,
-            FeatureFlags.MessageMultiSelect.key,
-            FeatureFlags.FavoritesPinnedToTop.key,
-            FeatureFlags.BuiltInPush.key,
-        )
-        val calls = mutableListOf<FeatureUiModel>()
-        val ours = mutableListOf<FeatureUiModel>()
-        val upstream = mutableListOf<FeatureUiModel>()
-        enabledFeatures.forEach { enabled ->
-            val model = byKey[enabled.feature.key] ?: return@forEach
-            when (enabled.feature.key) {
-                in callsKeys -> calls.add(model)
-                in ourImprovementsKeys -> ours.add(model)
-                else -> upstream.add(model)
-            }
-        }
-        return listOfNotNull(
-            upstream.takeIf { it.isNotEmpty() }?.let { LabsSection(R.string.screen_labs_section_upstream, it.toImmutableList()) },
-            ours.takeIf { it.isNotEmpty() }?.let { LabsSection(R.string.screen_labs_section_make_element_better, it.toImmutableList()) },
-            calls.takeIf { it.isNotEmpty() }?.let { LabsSection(R.string.screen_labs_section_calls, it.toImmutableList()) },
-        ).toImmutableList()
-    }
-
     @Composable
     private fun createUiModels(
-        enabledFeatures: SnapshotStateList<EnabledFeature>,
+        enabledFeatures: List<EnabledFeature>,
     ): ImmutableList<FeatureUiModel> {
         return enabledFeatures.map { enabledFeature ->
             key(enabledFeature.feature.key) {
@@ -185,29 +154,26 @@ class LabsPresenter(
                     else -> enabledFeature.feature.description
                 }
                 val icon = when (enabledFeature.feature) {
-                    FeatureFlags.VideoNotes -> CompoundIcons.VideoCall()
-                    FeatureFlags.ProximityEarpiecePlayback -> CompoundIcons.VoiceCall()
-                    FeatureFlags.Threads -> CompoundIcons.Threads()
-                    FeatureFlags.PhoneVoiceLayout -> CompoundIcons.VoiceCall()
-                    FeatureFlags.ShareMxidShortcut -> CompoundIcons.Copy()
-                    FeatureFlags.MessageMultiSelect -> CompoundIcons.CheckCircle()
-                    FeatureFlags.FavoritesPinnedToTop -> CompoundIcons.Favourite()
-                    FeatureFlags.PhoneIncomingCall -> CompoundIcons.VoiceCallSolid()
-                    FeatureFlags.RoomListCallShortcut -> CompoundIcons.VideoCallSolid()
-                    FeatureFlags.AnswerCallOnLockScreen -> CompoundIcons.LockOff()
-                    FeatureFlags.SendMediaAsSeparateMessages -> CompoundIcons.Image()
-                    FeatureFlags.SendGalleryMessages -> CompoundIcons.Image()
-                    FeatureFlags.Knock -> CompoundIcons.AskToJoin()
-                    FeatureFlags.BuiltInPush -> CompoundIcons.NotificationsSolid()
-                    FeatureFlags.NativeCall, FeatureFlags.NativeCallPlus -> CompoundIcons.VideoCall()
+                    FeatureFlags.VideoNotes, FeatureFlags.NativeCall, FeatureFlags.NativeCallPlus -> CompoundDrawables.ic_compound_video_call
+                    FeatureFlags.ProximityEarpiecePlayback, FeatureFlags.PhoneVoiceLayout -> CompoundDrawables.ic_compound_voice_call
+                    FeatureFlags.Threads -> CompoundDrawables.ic_compound_threads
+                    FeatureFlags.ShareMxidShortcut -> CompoundDrawables.ic_compound_copy
+                    FeatureFlags.MessageMultiSelect -> CompoundDrawables.ic_compound_check_circle
+                    FeatureFlags.FavoritesPinnedToTop -> CompoundDrawables.ic_compound_favourite
+                    FeatureFlags.PhoneIncomingCall -> CompoundDrawables.ic_compound_voice_call_solid
+                    FeatureFlags.RoomListCallShortcut -> CompoundDrawables.ic_compound_video_call_solid
+                    FeatureFlags.AnswerCallOnLockScreen -> CompoundDrawables.ic_compound_lock_off
+                    FeatureFlags.SendMediaAsSeparateMessages, FeatureFlags.SendGalleryMessages -> CompoundDrawables.ic_compound_image
+                    FeatureFlags.Knock -> CompoundDrawables.ic_compound_ask_to_join
+                    FeatureFlags.BuiltInPush -> CompoundDrawables.ic_compound_notifications_solid
                     else -> null
                 }
-                remember(enabledFeature) {
+                remember(enabledFeature, title, description) {
                     FeatureUiModel(
                         key = enabledFeature.feature.key,
                         title = title,
                         description = description,
-                        icon = icon?.let(IconSource::Vector),
+                        icon = icon?.let(IconSource::Resource),
                         isEnabled = enabledFeature.isEnabled
                     )
                 }

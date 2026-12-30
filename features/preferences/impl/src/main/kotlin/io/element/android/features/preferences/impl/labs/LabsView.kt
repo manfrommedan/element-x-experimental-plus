@@ -30,10 +30,13 @@ import io.element.android.libraries.designsystem.atomic.pages.HeaderFooterPage
 import io.element.android.libraries.designsystem.components.BigIcon
 import io.element.android.libraries.designsystem.components.ProgressDialog
 import io.element.android.libraries.designsystem.components.button.BackButton
+import io.element.android.libraries.designsystem.components.dialogs.ErrorDialog
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.list.SwitchListItem
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.components.IconSource
+import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 
@@ -44,11 +47,19 @@ import io.element.android.libraries.designsystem.theme.components.TopAppBar
 @Composable
 fun LabsView(
     state: LabsState,
+    category: LabsCategory?,
+    onOpenCategory: (LabsCategory) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (state.isApplyingChanges) {
         ProgressDialog()
+    }
+    if (state.showSaveError) {
+        ErrorDialog(
+            content = stringResource(R.string.error_labs_save_android),
+            onSubmit = { state.eventSink(LabsEvent.DismissSaveError) },
+        )
     }
 
     BackHandler(
@@ -63,19 +74,21 @@ fun LabsView(
             .imePadding(),
         topBar = {
             TopAppBar(
-                titleStr = stringResource(R.string.screen_labs_title),
+                titleStr = stringResource(category?.titleResId ?: R.string.screen_labs_title),
                 navigationIcon = {
                     BackButton(onClick = onBack, enabled = !state.isApplyingChanges)
                 }
             )
         },
         header = {
-            IconTitleSubtitleMolecule(
-                modifier = Modifier.padding(top = 24.dp, start = 24.dp, end = 24.dp),
-                title = stringResource(R.string.screen_labs_header_title),
-                subTitle = stringResource(R.string.screen_labs_header_description),
-                iconStyle = BigIcon.Style.Default(CompoundIcons.Labs())
-            )
+            if (category == null) {
+                IconTitleSubtitleMolecule(
+                    modifier = Modifier.padding(top = 24.dp, start = 24.dp, end = 24.dp),
+                    title = stringResource(R.string.screen_labs_header_title),
+                    subTitle = stringResource(R.string.screen_labs_header_description),
+                    iconStyle = BigIcon.Style.Default(CompoundIcons.Labs())
+                )
+            }
         },
         contentPadding = PaddingValues(),
         content = {
@@ -83,21 +96,43 @@ fun LabsView(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 20.dp),
             ) {
-                state.sections.forEach { section ->
-                    item(key = "header-${section.titleResId}") {
-                        Text(
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
-                            text = stringResource(section.titleResId),
-                            style = ElementTheme.typography.fontBodyLgMedium,
-                            color = ElementTheme.colors.textSecondary,
+                if (category == null) {
+                    val categories = state.sections.filterNot { it.category == LabsCategory.Upstream }
+                    items(categories, key = { it.category.name }) { section ->
+                        val icon = when (section.category) {
+                            LabsCategory.Calls -> CompoundIcons.VideoCall()
+                            LabsCategory.Messages -> CompoundIcons.Image()
+                            LabsCategory.Interface -> CompoundIcons.Settings()
+                            LabsCategory.Upstream -> CompoundIcons.Labs()
+                        }
+                        ListItem(
+                            content = { Text(stringResource(section.category.titleResId)) },
+                            leadingContent = ListItemContent.Icon(IconSource.Vector(icon)),
+                            trailingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.ChevronRight())),
+                            onClick = { onOpenCategory(section.category) },
                         )
                     }
+                }
+                val section = state.sections.firstOrNull { it.category == (category ?: LabsCategory.Upstream) }
+                if (section != null) {
+                    if (category == null || category == LabsCategory.Calls) {
+                        item(key = "section-title") {
+                            Text(
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+                                text = stringResource(section.headingResId),
+                                style = ElementTheme.typography.fontBodyLgMedium,
+                                color = ElementTheme.colors.textSecondary,
+                            )
+                        }
+                    }
                     items(items = section.features, key = { it.key }) { feature ->
+                        val restriction = labsRestriction(feature.key, section::isEnabled)
                         SwitchListItem(
                             leadingContent = feature.icon?.let { ListItemContent.Icon(it) },
                             headline = feature.title,
-                            supportingText = feature.description,
-                            value = feature.isEnabled,
+                            supportingText = restriction?.let { stringResource(it.reasonResId) } ?: feature.description,
+                            value = restriction?.effectiveValue ?: feature.isEnabled,
+                            enabled = restriction == null,
                             onChange = {
                                 state.eventSink(LabsEvent.ToggleFeature(feature))
                             }
@@ -111,8 +146,8 @@ fun LabsView(
 
 @PreviewsDayNight
 @Composable
-internal fun LabsViewPreview(@PreviewParameter(LabsStatePreviewParam::class) state: LabsState) {
+internal fun LabsViewPreview(@PreviewParameter(LabsStatePreviewParam::class) preview: LabsStatePreview) {
     ElementPreview {
-        LabsView(state = state, onBack = {})
+        LabsView(state = preview.state, category = preview.category, onOpenCategory = {}, onBack = {})
     }
 }

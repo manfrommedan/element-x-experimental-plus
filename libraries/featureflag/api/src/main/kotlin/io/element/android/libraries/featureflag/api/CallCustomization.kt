@@ -27,6 +27,7 @@ fun FeatureFlagService.callCustomizationFlow(feature: FeatureFlags): Flow<CallCu
 ) { native, plus, preference ->
     when {
         native && !plus -> CallCustomization.StandardNative
+        feature == FeatureFlags.RoomListCallShortcut && !feature.isInLabs -> CallCustomization.Disabled
         native && preference -> CallCustomization.NativePlus
         preference -> CallCustomization.Enabled
         else -> CallCustomization.Disabled

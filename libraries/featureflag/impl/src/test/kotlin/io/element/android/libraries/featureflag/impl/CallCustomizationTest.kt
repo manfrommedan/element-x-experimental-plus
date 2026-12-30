@@ -27,7 +27,6 @@ class CallCustomizationTest {
         val overrides = mapOf(
             FeatureFlags.PhoneIncomingCall to true,
             FeatureFlags.PhoneVoiceLayout to true,
-            FeatureFlags.RoomListCallShortcut to true,
             FeatureFlags.AnswerCallOnLockScreen to false,
         )
         for ((feature, saved) in overrides) {
@@ -41,6 +40,21 @@ class CallCustomizationTest {
             }
             assertThat(flags.isFeatureEnabled(feature)).isEqualTo(saved)
         }
+    }
+
+    @Test
+    fun `hidden room shortcut stays inactive even with a saved opt in`() = runTest {
+        val flags = FakeFeatureFlagService()
+        val shortcut = FeatureFlags.RoomListCallShortcut
+        flags.setFeatureEnabled(shortcut, true)
+        for (native in listOf(false, true)) {
+            flags.setFeatureEnabled(FeatureFlags.NativeCall, native)
+            for (plus in listOf(false, true)) {
+                flags.setFeatureEnabled(FeatureFlags.NativeCallPlus, plus)
+                assertThat(flags.callCustomizationEnabledFlow(shortcut).first()).isFalse()
+            }
+        }
+        assertThat(flags.isFeatureEnabled(shortcut)).isTrue()
     }
 
     @Test

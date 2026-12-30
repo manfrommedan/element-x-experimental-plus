@@ -31,6 +31,7 @@ import io.element.android.features.preferences.impl.advanced.AdvancedSettingsNod
 import io.element.android.features.preferences.impl.analytics.AnalyticsSettingsNode
 import io.element.android.features.preferences.impl.blockedusers.BlockedUsersNode
 import io.element.android.features.preferences.impl.developer.DeveloperSettingsNode
+import io.element.android.features.preferences.impl.labs.LabsCategory
 import io.element.android.features.preferences.impl.labs.LabsNode
 import io.element.android.features.preferences.impl.location.LocationSettingsNode
 import io.element.android.features.preferences.impl.media.MediaSettingsNode
@@ -109,6 +110,9 @@ class PreferencesFlowNode(
 
         @Parcelize
         data object Labs : NavTarget
+
+        @Parcelize
+        data class LabsSection(val category: LabsCategory) : NavTarget
 
         @Parcelize
         data object AnalyticsSettings : NavTarget
@@ -260,13 +264,18 @@ class PreferencesFlowNode(
                 }
                 createNode<DeveloperSettingsNode>(buildContext, listOf(developerSettingsCallback))
             }
-            NavTarget.Labs -> {
+            NavTarget.Labs, is NavTarget.LabsSection -> {
                 val callback = object : LabsNode.Callback {
+                    override fun onOpenCategory(category: LabsCategory) {
+                        backstack.push(NavTarget.LabsSection(category))
+                    }
+
                     override fun onDone() {
                         backstack.pop()
                     }
                 }
-                createNode<LabsNode>(buildContext, listOf(callback))
+                val inputs = LabsNode.Inputs((navTarget as? NavTarget.LabsSection)?.category)
+                createNode<LabsNode>(buildContext, listOf(inputs, callback))
             }
             NavTarget.ModerationAndSafety -> {
                 val callback = object : ModerationAndSafetyNode.Callback {

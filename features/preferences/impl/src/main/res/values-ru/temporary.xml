@@ -7,22 +7,30 @@
 
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Заголовки разделов Labs. -->
-    <string name="screen_labs_section_make_element_better">"Как ElementX, но лучше"</string>
+    <string name="screen_labs_section_messages_android">"Сообщения и медиа"</string>
+    <string name="error_labs_save_android">"Не удалось сохранить настройку. Попробуйте ещё раз."</string>
+    <string name="screen_labs_section_interface_android">"Интерфейс и уведомления"</string>
+    <string name="screen_labs_mode_web_android">"Следующий звонок: Element Call (WebView)"</string>
+    <string name="screen_labs_mode_native_android">"Следующий звонок: стандартный нативный"</string>
+    <string name="screen_labs_mode_native_plus_android">"Следующий звонок: Native+"</string>
+    <string name="screen_labs_requires_native_android">"Чтобы использовать Native+, включите нативные звонки Element Call."</string>
+    <string name="screen_labs_requires_native_plus_android">"Для настройки нативных звонков включите Native+. Ваш выбор сохранён."</string>
+    <string name="screen_labs_standard_lock_screen_android">"В стандартном режиме можно ответить без разблокировки. Чтобы изменить это, включите Native+."</string>
+    <string name="screen_labs_requires_grouped_media_android">"Чтобы отправлять галереи, отключите «Сообщение на каждую картинку»."</string>
     <string name="screen_labs_section_calls">"Звонки"</string>
     <string name="screen_labs_section_upstream">"Element Labs"</string>
-    <!-- Labs-тумблер: голосовой звонок один на один в стиле телефона. -->
-    <string name="screen_labs_native_plus_description_android">"Телефонная панель и подсветка лица в нативных звонках. В совместимых сборках также доступны фоны, смена видеоплиток и звуки звонка."</string>
-    <string name="screen_labs_enable_phone_voice_layout">"Классический стиль голосовых звонков"</string>
-    <string name="screen_labs_enable_phone_voice_layout_description">"Телефонный стиль для голосовых звонков 1:1."</string>
+    <string name="screen_labs_native_plus_description_android">"Телефонная панель и подсветка лица в нативных звонках. В совместимых сборках также доступны фоны, звуки звонка и демонстрация экрана."</string>
+    <string name="screen_labs_enable_phone_voice_layout">"Управление звонками как на телефоне"</string>
+    <string name="screen_labs_enable_phone_voice_layout_description">"Добавляет кнопку аудиозвонка в групповые чаты и телефонный интерфейс в веб-звонки. У Native+ свой экран звонка."</string>
     <string name="screen_labs_enable_video_notes">"Видеосообщения"</string>
     <string name="screen_labs_enable_video_notes_description">"Записывайте и смотрите видеосообщения MSC4546. Выключите, чтобы вернуться к голосовой записи и обычным видео."</string>
     <string name="screen_labs_enable_proximity_earpiece">"Прослушивание через разговорный динамик"</string>
     <string name="screen_labs_enable_proximity_earpiece_description">"Переключать голосовые и видеосообщения на разговорный динамик, когда вы подносите телефон к уху."</string>
     <!-- Labs-тумблер: отправлять батч вложений по сообщению на файл. -->
     <string name="screen_labs_enable_send_media_as_separate_messages">"Сообщение на каждую картинку"</string>
-    <string name="screen_labs_enable_send_media_as_separate_messages_description">"Пачка картинок уходит по сообщению на картинку: так её видит любой клиент, и каждую можно удалить или переслать отдельно. Выключи это и включи «Галереи» в разделе «Element Labs», чтобы пачка ушла одним коллажем: у нас красивее, но клиент без поддержки MSC4274, включая element-web, покажет текст вместо картинок."</string>
+    <string name="screen_labs_enable_send_media_as_separate_messages_description">"Отправлять файлы по отдельности, чтобы каждый можно было переслать или удалить. Эта настройка имеет приоритет над галереями."</string>
     <!-- Labs-тумблер (апстримный флаг): описание с пометкой про наш тумблер по-сообщению-на-файл. -->
-    <string name="screen_labs_enable_gallery_separate_note">"Несколько картинок или видео одним коллажем. У нас стабильно, но клиент без поддержки MSC4274, включая element-web, покажет текст вместо картинок. Пока включено «Сообщение на каждую картинку», пачка уходит поштучно: выключи его, чтобы работал коллаж."</string>
+    <string name="screen_labs_enable_gallery_separate_note">"Отправлять фото и видео одним коллажем. Приложения без поддержки MSC4274 могут показать только текст."</string>
     <!-- Labs-тумблер: кнопка копирования Matrix ID в шапке настроек. -->
     <string name="screen_labs_enable_share_mxid_shortcut">"Копировать Matrix ID из настроек"</string>
     <string name="screen_labs_enable_share_mxid_shortcut_description">"Кнопка копирования рядом с твоим Matrix ID в шапке настроек, поделиться в одно касание."</string>
@@ -36,7 +44,7 @@
     <string name="screen_labs_enable_favorites_pinned_to_top_description">"Избранные чаты показываются отдельным разделом над остальным списком, как в SchildiChat или закреплённых чатах Telegram."</string>
     <!-- Labs-тумблер: экран входящего звонка в стиле телефона. -->
     <string name="screen_labs_enable_phone_incoming_call">"Входящие звонки как на телефоне"</string>
-    <string name="screen_labs_enable_phone_incoming_call_description">"Показывать полноэкранный входящий звонок с рингтоном, на который можно ответить с экрана блокировки, вместо тихого уведомления. Аудио- и видеозвонки помечаются по-разному."</string>
+    <string name="screen_labs_enable_phone_incoming_call_description">"Показывать экран входящего звонка с рингтоном, пока приложение открыто. В фоновом режиме уведомлениями управляет Android."</string>
     <!-- Labs-тумблер: присоединиться к звонку прямо из списка чатов. -->
     <string name="screen_labs_enable_room_list_call_shortcut">"Звонок из списка чатов"</string>
     <string name="screen_labs_enable_room_list_call_shortcut_description">"Нажми на иконку звонка у чата в списке, чтобы сразу присоединиться к идущему звонку, как в WhatsApp или Telegram."</string>
