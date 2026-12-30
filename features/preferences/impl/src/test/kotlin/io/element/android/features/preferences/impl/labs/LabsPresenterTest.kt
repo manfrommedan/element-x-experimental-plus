@@ -25,10 +25,37 @@ import io.element.android.tests.testutils.lambda.value
 import io.element.android.tests.testutils.test
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class LabsPresenterTest {
+    @Test
+    fun `retry after a read failure restores the ongoing subscription`() = runTest {
+        val flag = FeatureFlags.NativeCall
+        val store = FakeFeatureFlagService(getAvailableFeaturesResult = { _, _ -> listOf(flag) })
+        val service = object : FeatureFlagService by store {
+            var failed = false
+            override fun isFeatureEnabledFlow(feature: Feature) = flow {
+                if (!failed) {
+                    failed = true
+                    error("Read failed")
+                }
+                store.isFeatureEnabledFlow(feature).collect { emit(it) }
+            }
+        }
+        createLabsPresenter(featureFlagService = service).test {
+            skipItems(1)
+            val failed = awaitItem()
+            assertThat(failed.showLoadError).isTrue()
+            failed.eventSink(LabsEvent.RetryLoad)
+            assertThat(awaitItem().showLoadError).isFalse()
+            assertThat(awaitItem().features.single().isEnabled).isFalse()
+            store.setFeatureEnabled(flag, true)
+            assertThat(awaitItem().features.single().isEnabled).isTrue()
+        }
+    }
+
     @Test
     fun `external changes update the open category and rejected writes leave it unchanged`() = runTest {
         val flag = FeatureFlags.NativeCall

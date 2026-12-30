@@ -39,6 +39,7 @@ import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
+import io.element.android.libraries.ui.strings.CommonStrings
 
 /**
  * The contents of the Labs screen.
@@ -55,7 +56,14 @@ fun LabsView(
     if (state.isApplyingChanges) {
         ProgressDialog()
     }
-    if (state.showSaveError) {
+    if (state.showLoadError) {
+        ErrorDialog(
+            content = stringResource(R.string.error_labs_load_android),
+            submitText = stringResource(CommonStrings.action_retry),
+            onSubmit = { state.eventSink(LabsEvent.RetryLoad) },
+            onDismiss = onBack,
+        )
+    } else if (state.showSaveError) {
         ErrorDialog(
             content = stringResource(R.string.error_labs_save_android),
             onSubmit = { state.eventSink(LabsEvent.DismissSaveError) },

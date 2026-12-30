@@ -28,6 +28,7 @@ internal class LabsStatePreviewParam : PreviewParameterProvider<LabsStatePreview
             LabsStatePreview(aLabsState(features = previewFeatures(FeatureFlags.SendMediaAsSeparateMessages)), LabsCategory.Messages),
             LabsStatePreview(aLabsState(features = previewFeatures()), LabsCategory.Interface),
             LabsStatePreview(aLabsState(features = previewFeatures()).copy(showSaveError = true), LabsCategory.Calls),
+            LabsStatePreview(aLabsState().copy(showLoadError = true)),
         )
 
     private fun previewFeatures(vararg enabled: FeatureFlags) = FeatureFlags.entries.filter { it.isInLabs }.map {
@@ -42,6 +43,7 @@ internal fun aLabsState(
     sections = features.labsSections(),
     isApplyingChanges = isApplyingChanges,
     showSaveError = false,
+    showLoadError = false,
     eventSink = {},
 )
 

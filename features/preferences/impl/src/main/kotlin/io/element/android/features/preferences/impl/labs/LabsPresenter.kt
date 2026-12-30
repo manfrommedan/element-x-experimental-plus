@@ -48,12 +48,19 @@ class LabsPresenter(
         val writes = remember { Mutex() }
         var enabledFeatures by remember { mutableStateOf(emptyList<EnabledFeature>()) }
         var showSaveError by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            val features = featureFlagService.getAvailableFeatures(isInLabs = true)
-            val flows = features.map { feature ->
-                featureFlagService.isFeatureEnabledFlow(feature).map { EnabledFeature(feature, it) }
+        var showLoadError by remember { mutableStateOf(false) }
+        LaunchedEffect(showLoadError) {
+            if (showLoadError) return@LaunchedEffect
+            runCatchingExceptions {
+                val features = featureFlagService.getAvailableFeatures(isInLabs = true)
+                val flows = features.map { feature ->
+                    featureFlagService.isFeatureEnabledFlow(feature).map { EnabledFeature(feature, it) }
+                }
+                combine(flows) { it.toList() }.collect { enabledFeatures = it }
+            }.onFailure {
+                enabledFeatures = emptyList()
+                showLoadError = true
             }
-            combine(flows) { it.toList() }.collect { enabledFeatures = it }
         }
         var isApplyingChanges by remember { mutableStateOf(false) }
         val featureUiModels = createUiModels(enabledFeatures)
@@ -63,6 +70,7 @@ class LabsPresenter(
 
         fun handleEvent(event: LabsEvent) {
             when (event) {
+                LabsEvent.RetryLoad -> showLoadError = false
                 LabsEvent.DismissSaveError -> showSaveError = false
                 is LabsEvent.ToggleFeature -> coroutineScope.launch {
                     writes.withLock {
@@ -90,6 +98,7 @@ class LabsPresenter(
             sections = sections,
             isApplyingChanges = isApplyingChanges,
             showSaveError = showSaveError,
+            showLoadError = showLoadError,
             eventSink = ::handleEvent,
         )
     }

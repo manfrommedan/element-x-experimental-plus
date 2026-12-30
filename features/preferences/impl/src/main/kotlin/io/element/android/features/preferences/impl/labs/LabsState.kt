@@ -19,6 +19,7 @@ data class LabsState(
     val sections: ImmutableList<LabsSection>,
     val isApplyingChanges: Boolean,
     val showSaveError: Boolean,
+    val showLoadError: Boolean,
     val eventSink: (LabsEvent) -> Unit,
 ) {
     val features: ImmutableList<FeatureUiModel>

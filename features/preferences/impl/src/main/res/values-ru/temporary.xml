@@ -9,6 +9,7 @@
     <!-- Заголовки разделов Labs. -->
     <string name="screen_labs_section_messages_android">"Сообщения и медиа"</string>
     <string name="error_labs_save_android">"Не удалось сохранить настройку. Попробуйте ещё раз."</string>
+    <string name="error_labs_load_android">"Не удалось загрузить настройки Labs."</string>
     <string name="screen_labs_section_interface_android">"Интерфейс и уведомления"</string>
     <string name="screen_labs_mode_web_android">"Следующий звонок: Element Call (WebView)"</string>
     <string name="screen_labs_mode_native_android">"Следующий звонок: стандартный нативный"</string>

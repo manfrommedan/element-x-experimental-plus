@@ -9,6 +9,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="screen_labs_section_messages_android">"Messages and media"</string>
     <string name="error_labs_save_android">"Could not save this setting. Please try again."</string>
+    <string name="error_labs_load_android">"Could not load Labs settings."</string>
     <string name="screen_labs_section_interface_android">"Interface and notifications"</string>
     <string name="screen_labs_mode_web_android">"Next call: Element Call (WebView)"</string>
     <string name="screen_labs_mode_native_android">"Next call: standard native"</string>

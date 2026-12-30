@@ -12,5 +12,6 @@ import io.element.android.libraries.featureflag.ui.model.FeatureUiModel
 
 sealed interface LabsEvent {
     data object DismissSaveError : LabsEvent
+    data object RetryLoad : LabsEvent
     data class ToggleFeature(val feature: FeatureUiModel) : LabsEvent
 }
