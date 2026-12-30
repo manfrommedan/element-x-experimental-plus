@@ -27,7 +27,7 @@
     <string name="a11y_native_phone_call_enable_camera_android">"Включить камеру"</string>
     <string name="a11y_native_call_face_light_android">"Подсветка лица"</string>
     <string name="screen_native_phone_call_camera_permission_android">"Доступ к камере запрещён. Разрешите его в настройках Android."</string>
-    <string name="a11y_native_phone_call_standard_controls_android">"Показать стандартные элементы управления звонком"</string>
+    <string name="a11y_native_phone_call_options_android">"Параметры звонка"</string>
     <string name="a11y_native_phone_call_end_android">"Завершить звонок"</string>
     <string name="error_native_call_already_active_android">"Вы уже участвуете в звонке."</string>
     <string name="error_native_call_open_android">"Не удалось открыть звонок. Попробуйте ещё раз."</string>

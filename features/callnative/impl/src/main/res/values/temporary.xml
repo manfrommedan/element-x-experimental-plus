@@ -27,7 +27,7 @@
     <string name="a11y_native_phone_call_enable_camera_android">"Turn on camera"</string>
     <string name="a11y_native_call_face_light_android">"Face light"</string>
     <string name="screen_native_phone_call_camera_permission_android">"Camera permission is off. You can enable it in Android Settings."</string>
-    <string name="a11y_native_phone_call_standard_controls_android">"Show standard call controls"</string>
+    <string name="a11y_native_phone_call_options_android">"Call options"</string>
     <string name="a11y_native_phone_call_end_android">"End call"</string>
     <string name="error_native_call_already_active_android">"You’re already in a call."</string>
     <string name="error_native_call_open_android">"Couldn’t open the call. Try again."</string>

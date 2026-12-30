@@ -55,7 +55,6 @@ internal fun NativePhoneCallScreenPreview(@PreviewParameter(PhoneCallScenarioPre
                 onSelectAudioDevice = {},
                 onEnableCamera = {},
                 onMinimize = {},
-                onShowStandardControls = {},
                 onHangUp = {},
             )
         }

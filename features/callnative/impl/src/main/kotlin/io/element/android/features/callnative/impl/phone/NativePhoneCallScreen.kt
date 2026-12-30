@@ -81,6 +81,8 @@ import io.element.android.libraries.designsystem.components.avatar.Avatar
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
+import io.element.android.libraries.designsystem.theme.components.DropdownMenu
+import io.element.android.libraries.designsystem.theme.components.DropdownMenuItem
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.ui.strings.CommonStrings
@@ -102,7 +104,6 @@ internal fun NativePhoneCallScreen(
     onSelectAudioDevice: (CallAudioDevice) -> Unit,
     onEnableCamera: () -> Unit,
     onMinimize: () -> Unit,
-    onShowStandardControls: () -> Unit,
     onHangUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -161,7 +162,10 @@ internal fun NativePhoneCallScreen(
                     )
                 },
                 onMinimize = onMinimize,
-                onShowStandardControls = onShowStandardControls,
+                onPickAudio = { showAudioDevices = true },
+                canPickAudio = audioDevices.isNotEmpty(),
+                onToggleStats = onToggleStats,
+                canToggleStats = showStats || state.peerTileId != null,
             )
         }
     }
@@ -183,7 +187,10 @@ private fun PhoneCallLayout(
     details: @Composable () -> Unit,
     controls: @Composable () -> Unit,
     onMinimize: () -> Unit,
-    onShowStandardControls: () -> Unit,
+    onPickAudio: () -> Unit,
+    canPickAudio: Boolean,
+    onToggleStats: () -> Unit,
+    canToggleStats: Boolean,
 ) {
     val scroll = rememberScrollState()
     // Keep controls reachable on a normal portrait screen and scrollable on a short one.
@@ -205,11 +212,32 @@ private fun PhoneCallLayout(
                 color = ElementTheme.colors.textSecondary,
                 textAlign = TextAlign.Center,
             )
-            PhoneCallButton(
-                icon = CompoundIcons.OverflowHorizontal(),
-                label = stringResource(R.string.a11y_native_phone_call_standard_controls_android),
-                onClick = onShowStandardControls,
-            )
+            Box {
+                var expanded by rememberSaveable { mutableStateOf(false) }
+                PhoneCallButton(
+                    icon = CompoundIcons.OverflowHorizontal(),
+                    label = stringResource(R.string.a11y_native_phone_call_options_android),
+                    onClick = { expanded = true },
+                )
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.a11y_native_phone_call_audio_output_android)) },
+                        enabled = canPickAudio,
+                        onClick = {
+                            expanded = false
+                            onPickAudio()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.a11y_native_call_toggle_stats_android)) },
+                        enabled = canToggleStats,
+                        onClick = {
+                            expanded = false
+                            onToggleStats()
+                        },
+                    )
+                }
+            }
         }
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)
@@ -277,7 +305,7 @@ private fun PhoneCallDock(
     ) {
         PhoneCallDockButton(
             icon = when (audioOutput?.type) {
-                null, CallAudioDeviceType.EARPIECE -> CompoundIcons.Earpiece()
+                null, CallAudioDeviceType.EARPIECE -> CompoundIcons.VoiceCall()
                 CallAudioDeviceType.SPEAKER -> CompoundIcons.VolumeOn()
                 else -> CompoundIcons.HeadphonesSolid()
             },

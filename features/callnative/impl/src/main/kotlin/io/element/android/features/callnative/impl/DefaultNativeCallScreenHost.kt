@@ -92,14 +92,13 @@ class DefaultNativeCallScreenHost(
             if (activity == null || controller == null || !featureFlagService.nativePlusEnabled(controller)) {
                 content(style)
             } else {
-                var showStandardControls by rememberSaveable { mutableStateOf(false) }
                 val snapshot by remember(controller, activity) {
                     controller.state.flowWithLifecycle(activity.lifecycle)
                 }.collectAsState(initial = controller.state.value)
                 val inPictureInPicture by controller.isInPictureInPicture.collectAsState()
                 val pictureInPictureEntry by controller.pictureInPictureEntry.collectAsState()
                 val call = snapshot
-                val phoneState = call?.takeUnless { showStandardControls }?.toNativePhoneCallState()
+                val phoneState = call?.toNativePhoneCallState()
                 if (call == null || phoneState == null || inPictureInPicture) {
                     NativeFaceLightLayer(
                         isAvailable = call?.supportsFaceLight(inPictureInPicture || pictureInPictureEntry != null) == true,
@@ -164,7 +163,6 @@ class DefaultNativeCallScreenHost(
                                 }
                             },
                             onMinimize = minimize,
-                            onShowStandardControls = { showStandardControls = true },
                             onHangUp = controller::hangUp,
                         )
                     }
