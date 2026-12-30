@@ -31,7 +31,9 @@ internal class PhoneCallScenarioPreviewParam : PreviewParameterProvider<PhoneCal
         PhoneCallScenario(previewState(NativePhoneCallStatus.Connected), headset = true, muted = true, cameraRefused = true) +
         PhoneCallScenario(
             previewState(NativePhoneCallStatus.Connected).copy(isServerUnreachable = true, audioStats = PhoneAudioSample(32, 197, 3), lossPercent = 1.5)
-        )
+        ) +
+        PhoneCallScenario(previewState(NativePhoneCallStatus.Connected).copy(peerAudioLevel = 0f)) +
+        PhoneCallScenario(previewState(NativePhoneCallStatus.Connected).copy(peerAudioLevel = 1f))
 }
 
 @PreviewsDayNight

@@ -16,7 +16,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,14 +41,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -72,9 +75,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
-import io.element.android.call.ui.AudioDevicePicker
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.callnative.impl.PhoneAudioDevicePicker
 import io.element.android.features.callnative.impl.R
 import io.element.android.libraries.designsystem.background.CallBackground
 import io.element.android.libraries.designsystem.components.avatar.Avatar
@@ -129,12 +132,12 @@ internal fun NativePhoneCallScreen(
             peerId = state.peerId,
             accent = accent,
             isRinging = state.status != NativePhoneCallStatus.Connected,
-            audioLevel = state.peerAudioLevel,
         )
         BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
             PhoneCallLayout(
                 isLandscape = maxWidth > maxHeight && maxWidth >= 540.dp,
                 viewportHeight = if (constraints.hasBoundedHeight) maxHeight else 0.dp,
+                audioOutput = route,
                 avatar = { avatarSize -> PhoneCallAvatar(state, accent, avatarSize) },
                 details = {
                     PhoneCallDetails(state, accent, showStats, onToggleStats)
@@ -170,7 +173,7 @@ internal fun NativePhoneCallScreen(
         }
     }
     if (showAudioDevices && audioDevices.isNotEmpty()) {
-        AudioDevicePicker(
+        PhoneAudioDevicePicker(
             devices = audioDevices,
             selectedDevice = route,
             onSelect = onSelectAudioDevice,
@@ -183,6 +186,7 @@ internal fun NativePhoneCallScreen(
 private fun PhoneCallLayout(
     isLandscape: Boolean,
     viewportHeight: Dp,
+    audioOutput: CallAudioDevice?,
     avatar: @Composable (Dp) -> Unit,
     details: @Composable () -> Unit,
     controls: @Composable () -> Unit,
@@ -206,9 +210,13 @@ private fun PhoneCallLayout(
                 label = stringResource(CommonStrings.action_minimize),
                 onClick = onMinimize,
             )
+            val output = audioOutput?.takeUnless { it.type.isBuiltIn }?.productName?.takeIf(String::isNotBlank)
             Text(
-                text = stringResource(CommonStrings.common_voice_call),
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                text = output ?: stringResource(CommonStrings.common_voice_call),
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                    .then(if (output != null) Modifier.clickable(onClick = onPickAudio).padding(vertical = 14.dp) else Modifier),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = ElementTheme.colors.textSecondary,
                 textAlign = TextAlign.Center,
             )
@@ -312,7 +320,7 @@ private fun PhoneCallDock(
             label = stringResource(R.string.a11y_native_phone_call_audio_output_android),
             caption = routeLabel,
             currentValue = audioOutput?.takeUnless { it.type.isBuiltIn }?.productName?.takeIf(String::isNotBlank) ?: routeLabel,
-            isSelected = audioOutput?.type == CallAudioDeviceType.SPEAKER,
+            isSelected = audioOutput != null && audioOutput.type != CallAudioDeviceType.EARPIECE,
             enabled = canSelectAudioOutput,
             onClick = onSelectAudioOutput,
         )
@@ -377,19 +385,48 @@ private fun PhoneCallDockButton(
 
 @Composable
 private fun PhoneCallAvatar(state: NativePhoneCallState, accent: Color, avatarSize: Dp) {
-    val ringLevel by animateFloatAsState(state.peerAudioLevel, label = "Peer audio level")
+    val motion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    val level = if (motion?.scaleFactor == 0f || state.status != NativePhoneCallStatus.Connected) 0f else (state.peerAudioLevel * 16).toInt() / 16f
+    val voice = animateFloatAsState(level, tween(110), label = "Voice attack")
+    val tail = animateFloatAsState(level, tween(340), label = "Voice falloff")
+    val secondary = ElementTheme.colors.iconInfoPrimary
     val displayName = state.displayName ?: stringResource(CommonStrings.common_voice_call)
     Box(modifier = Modifier.size(avatarSize + 48.dp), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val avatarRadius = avatarSize.toPx() / 2f
-            for (index in 1..3) {
-                drawCircle(
-                    color = accent.copy(alpha = (0.25f + ringLevel * 0.65f) / index),
-                    radius = avatarRadius + (index * (4f + ringLevel * 3f)).dp.toPx(),
-                    style = Stroke(width = 1.5.dp.toPx()),
+        Spacer(
+            Modifier.matchParentSize().drawWithCache {
+                val radius = size.minDimension / 2f
+                if (radius <= 0f) return@drawWithCache onDrawBehind {}
+                val portrait = avatarSize.toPx() / 2f
+                val glow = Brush.radialGradient(
+                    0f to accent,
+                    0.72f to accent.copy(alpha = 0.48f),
+                    1f to accent.copy(alpha = 0f),
+                    radius = radius,
                 )
+                val rim = Brush.linearGradient(listOf(secondary, accent, secondary))
+                val unit = 1.dp.toPx()
+                onDrawBehind {
+                    val peak = voice.value
+                    val sustain = tail.value
+                    drawCircle(glow, radius, alpha = 0.32f + 0.68f * sustain)
+                    // Opposing lobes follow different envelopes; the portrait itself stays still.
+                    scale(1f + 0.07f * sustain, 1f + 0.04f * peak) {
+                        drawCircle(
+                            brush = rim,
+                            radius = portrait + unit * (3f + 8f * sustain),
+                            center = center + Offset(-4f, 3f) * (unit * sustain),
+                            alpha = 0.15f + 0.22f * sustain,
+                        )
+                    }
+                    drawCircle(
+                        brush = rim,
+                        radius = portrait + unit * (1f + 7f * peak),
+                        center = center + Offset(3f, -3f) * (unit * peak),
+                        alpha = 0.44f + 0.36f * peak,
+                    )
+                }
             }
-        }
+        )
         Avatar(
             avatarData = AvatarData(
                 id = state.peerId.orEmpty(),

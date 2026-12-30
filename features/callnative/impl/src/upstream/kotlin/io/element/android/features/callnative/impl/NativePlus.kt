@@ -15,12 +15,23 @@ import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.ElementCallLifecycleListener
 import io.element.android.call.api.ElementCallSnapshot
+import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.ui.AudioDevicePicker
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import kotlinx.collections.immutable.ImmutableList
 import org.matrix.rtc.MatrixBackend
 
 // Upstream has no per-attempt extensions. Only the host's UI can opt in.
 internal const val SUPPORTS_CAMERA_OFF_ANSWER = false
+
+@Composable
+internal fun PhoneAudioDevicePicker(
+    devices: ImmutableList<CallAudioDevice>,
+    selectedDevice: CallAudioDevice?,
+    onSelect: (CallAudioDevice) -> Unit,
+    onDismiss: () -> Unit,
+) = AudioDevicePicker(devices, selectedDevice, onSelect, onDismiss)
 
 internal fun ElementCallController.rollbackLaunch(request: ElementCallData) {
     if (state.value?.callData === request) hangUp()

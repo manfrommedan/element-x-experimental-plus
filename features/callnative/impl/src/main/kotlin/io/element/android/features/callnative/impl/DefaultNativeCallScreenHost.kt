@@ -139,7 +139,11 @@ class DefaultNativeCallScreenHost(
                     KeepScreenOn(keepScreenOn = call.isMaximized)
                     ElementCallTheme(style = style) {
                         NativePhoneCallScreen(
-                            state = phoneState.copy(audioStats = interval.sample, lossPercent = interval.lossPercent),
+                            state = phoneState.copy(
+                                audioStats = interval.sample,
+                                lossPercent = interval.lossPercent,
+                                peerAudioLevel = if (call.isMaximized && lifecycle.isAtLeast(Lifecycle.State.STARTED)) phoneState.peerAudioLevel else 0f,
+                            ),
                             showStats = statsVisible,
                             onToggleStats = { showStats = !showStats },
                             audioDevices = call.audioDevices,

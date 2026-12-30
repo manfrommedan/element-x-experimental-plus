@@ -15,14 +15,25 @@ import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.ElementCallLifecycleListener
 import io.element.android.call.api.ElementCallSnapshot
+import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.ui.AudioDevicePicker
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.matrix.api.timeline.item.event.EventType
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.matrix.rtc.MatrixBackend
 
 // One decision per attempt: changing Labs cannot remove an active background mid-call.
 internal const val SUPPORTS_CAMERA_OFF_ANSWER = true
+
+@Composable
+internal fun PhoneAudioDevicePicker(
+    devices: ImmutableList<CallAudioDevice>,
+    selectedDevice: CallAudioDevice?,
+    onSelect: (CallAudioDevice) -> Unit,
+    onDismiss: () -> Unit,
+) = AudioDevicePicker(devices, selectedDevice, onSelect, onDismiss, nativePlus = true)
 
 internal fun ElementCallController.rollbackLaunch(request: ElementCallData) = cancelStart(request)
 
