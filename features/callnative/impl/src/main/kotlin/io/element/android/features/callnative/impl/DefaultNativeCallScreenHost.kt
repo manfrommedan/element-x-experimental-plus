@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -44,6 +45,7 @@ import io.element.android.features.callnative.api.NativeCallScreenHost
 import io.element.android.features.callnative.impl.effects.NativeFaceLightLayer
 import io.element.android.features.callnative.impl.effects.supportsFaceLight
 import io.element.android.features.callnative.impl.phone.NativePhoneCallScreen
+import io.element.android.features.callnative.impl.phone.PhoneAudioInterval
 import io.element.android.features.callnative.impl.phone.toNativePhoneCallState
 import io.element.android.features.lockscreen.api.LockScreenService
 import io.element.android.features.lockscreen.api.handleSecureFlag
@@ -106,16 +108,30 @@ class DefaultNativeCallScreenHost(
                     }
                 } else {
                     PhoneCallSystemBars(activity)
-                    LaunchedEffect(controller) {
-                        // Keep the peer's speaking and media detail, but do not compose a video stream here.
+                    val attemptId = call.nativeAttemptId
+                    var showStats by rememberSaveable(attemptId) { mutableStateOf(false) }
+                    val lifecycle by activity.lifecycle.currentStateFlow.collectAsState()
+                    val statsVisible = showStats && call.isMaximized && lifecycle.isAtLeast(Lifecycle.State.STARTED)
+                    val statsPeer = phoneState.peerTileId.takeIf { statsVisible }
+                    var interval by remember(attemptId, statsPeer) { mutableStateOf(PhoneAudioInterval(null, null)) }
+                    LaunchedEffect(attemptId, statsPeer, phoneState.audioStats) {
+                        if (statsPeer != null) interval = interval.update(phoneState.audioStats)
+                    }
+                    LaunchedEffect(controller, attemptId) {
                         controller.setDetailWindow(MatrixRtcDetailWindow(ranks = 0..1))
-                        controller.setComposedTiles(emptySet())
+                    }
+                    LaunchedEffect(controller, attemptId, statsPeer) {
+                        // Only request counters while the details are visible. Never attach a video collector.
+                        controller.setComposedTiles(setOfNotNull(statsPeer))
                     }
                     val minimize = { whenUnlocked(activity) { controller.setMaximized(false) } }
+                    var cameraRequestedFor by rememberSaveable { mutableStateOf<String?>(null) }
                     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                        val requestedFor = cameraRequestedFor
+                        cameraRequestedFor = null
                         val current = controller.state.value
-                        if (!activity.isFinishing && !activity.isDestroyed && current?.callData == call.callData &&
-                            current.isMaximized && !current.isCameraEnabled && current.connectedAtElapsedMs == call.connectedAtElapsedMs
+                        if (!activity.isFinishing && !activity.isDestroyed && current != null && requestedFor != null &&
+                            current.nativeAttemptId == requestedFor && current.isMaximized && !current.isCameraEnabled
                         ) {
                             controller.setCameraPermissionGranted(granted)
                         }
@@ -124,7 +140,9 @@ class DefaultNativeCallScreenHost(
                     KeepScreenOn(keepScreenOn = call.isMaximized)
                     ElementCallTheme(style = style) {
                         NativePhoneCallScreen(
-                            state = phoneState,
+                            state = phoneState.copy(audioStats = interval.sample, lossPercent = interval.lossPercent),
+                            showStats = statsVisible,
+                            onToggleStats = { showStats = !showStats },
                             audioDevices = call.audioDevices,
                             selectedAudioDevice = call.selectedAudioDevice,
                             isMicrophoneMuted = call.isMicrophoneMuted,
@@ -140,7 +158,8 @@ class DefaultNativeCallScreenHost(
                                     controller.setCameraPermissionGranted(true)
                                 } else if (call.isCameraPermissionRefused && !activity.shouldShowRequestPermissionRationale(permission)) {
                                     whenUnlocked(activity) { activity.openAppSettingsPage() }
-                                } else {
+                                } else if (cameraRequestedFor == null && attemptId != null) {
+                                    cameraRequestedFor = attemptId
                                     cameraPermission.launch(permission)
                                 }
                             },

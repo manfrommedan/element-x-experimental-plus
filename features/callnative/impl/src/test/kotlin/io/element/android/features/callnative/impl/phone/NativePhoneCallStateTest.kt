@@ -16,6 +16,11 @@ import io.element.android.call.api.ElementCallRoomMember
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.rtc.MatrixRtcAudioLevel
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
+import io.element.android.call.api.rtc.MatrixRtcConnectionState
+import io.element.android.call.api.rtc.MatrixRtcReceiveStats
+import io.element.android.call.api.rtc.MatrixRtcStreamKind
+import io.element.android.call.api.rtc.MatrixRtcStreamRef
+import io.element.android.call.api.rtc.MatrixRtcTile
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcTileRef
@@ -61,7 +66,52 @@ class NativePhoneCallStateTest {
         )
 
         assertThat(call.toNativePhoneCallState()?.status).isEqualTo(NativePhoneCallStatus.Connected)
+        assertThat(call.toNativePhoneCallState()?.isServerUnreachable).isTrue()
         assertThat(call.toNativePhoneCallState()?.connectedAtElapsedMs).isEqualTo(5000L)
+    }
+
+    @Test
+    fun `audio statistics show only remote microphone counters and clear on interruption`() {
+        val peer = MatrixRtcTileRef(MatrixRtcTileId("peer", MatrixRtcTileKind.PERSON), PEER, isHero = false)
+        val call = CALL.copy(
+            roster = MatrixRtcTileRoster(listOf(peer), emptyMap()),
+            receiveStats = persistentMapOf(
+                MatrixRtcStreamRef("peer", MatrixRtcStreamKind.MICROPHONE) to STATS,
+                MatrixRtcStreamRef("peer", MatrixRtcStreamKind.CAMERA) to STATS.copy(jitter = 1.0),
+                MatrixRtcStreamRef("local", MatrixRtcStreamKind.MICROPHONE) to STATS.copy(jitter = 2.0),
+            ),
+        )
+        assertThat(call.toNativePhoneCallState()?.audioStats).isEqualTo(PhoneAudioSample(24, 98, 2))
+        val interrupted = call.copy(interruptions = persistentListOf(ElementCallInterruption.OwnMedia))
+        assertThat(interrupted.toNativePhoneCallState()?.audioStats).isNull()
+    }
+
+    @Test
+    fun `missing counters and invalid jitter are not reported as a good connection`() {
+        assertThat(STATS.copy(packetsReceived = 0).phoneAudioStats()).isNull()
+        for (invalid in listOf(-1.0, Double.NaN, Double.POSITIVE_INFINITY)) {
+            assertThat(STATS.copy(jitter = invalid).phoneAudioStats()).isNull()
+        }
+    }
+
+    @Test
+    fun `repeated samples keep the interval and a missing stream clears its baseline`() {
+        val first = PhoneAudioSample(10, 98, 2)
+        val second = PhoneAudioSample(20, 197, 3)
+        val interval = PhoneAudioInterval(null, null).update(first).update(second)
+        assertThat(interval.lossPercent).isEqualTo(1.0)
+        assertThat(interval.update(second)).isEqualTo(interval)
+        assertThat(interval.update(null).update(second).lossPercent).isNull()
+    }
+
+    @Test
+    fun `loss uses the latest interval and distinguishes resets and idle counters from zero loss`() {
+        val first = PhoneAudioSample(12, 1000, 100)
+        assertThat(first.copy(received = 1098, lost = 102).lossSince(first)).isEqualTo(2.0)
+        assertThat(first.copy(received = 1100, lost = 99).lossSince(first)).isEqualTo(0.0)
+        assertThat(first.copy(lost = 110).lossSince(first)).isEqualTo(100.0)
+        assertThat(first.copy(received = 1).lossSince(first)).isNull()
+        assertThat(first.lossSince(first)).isNull()
     }
 
     @Test
@@ -121,6 +171,33 @@ class NativePhoneCallStateTest {
     }
 
     @Test
+    fun `a stale audio meter stops driving the avatar when a peer mutes or loses media`() {
+        val id = MatrixRtcTileId("peer", MatrixRtcTileKind.PERSON)
+        val peer = MatrixRtcTileRef(id, PEER, isHero = false)
+        val live = MatrixRtcTile(
+            id = id,
+            userId = PEER,
+            deviceId = null,
+            isHero = false,
+            hasVideo = false,
+            isMicrophoneMuted = false,
+            isSpeaking = true,
+            handRaisedAtMs = null,
+            handRaisedPosition = null,
+            connection = MatrixRtcConnectionState.CONNECTED,
+            unableToDecrypt = null,
+        )
+        fun level(tile: MatrixRtcTile) = CALL.copy(
+            roster = MatrixRtcTileRoster(listOf(peer), mapOf(id to tile)),
+            audioLevels = persistentMapOf("peer" to meter(0.8f)),
+        ).toNativePhoneCallState()?.peerAudioLevel
+
+        assertThat(level(live)).isEqualTo(0.8f)
+        assertThat(level(live.copy(isMicrophoneMuted = true))).isEqualTo(0f)
+        assertThat(level(live.copy(connection = MatrixRtcConnectionState.RECONNECTING))).isEqualTo(0f)
+    }
+
+    @Test
     fun `voice glow clamps remote levels and ignores infinite values`() {
         val peer = MatrixRtcTileRef(MatrixRtcTileId("peer", MatrixRtcTileKind.PERSON), PEER, isHero = false)
         val call = CALL.copy(roster = MatrixRtcTileRoster(listOf(peer), emptyMap()))
@@ -146,6 +223,19 @@ class NativePhoneCallStateTest {
     private fun meter(level: Float) = MatrixRtcAudioLevel(level, 1L, null, null)
 
     private companion object {
+        val STATS = MatrixRtcReceiveStats(
+            packetsReceived = 98,
+            packetsLost = 2,
+            bytesReceived = 5000,
+            jitter = 0.024,
+            framesDecoded = 0,
+            framesDropped = 0,
+            totalSamplesReceived = 0,
+            concealedSamples = 0,
+            silentConcealedSamples = 0,
+            concealmentEvents = 0,
+            codec = null,
+        )
         val SELF = UserId("@me:example.org")
         val PEER = UserId("@alice:example.org")
         val CALL = ElementCallSnapshot(

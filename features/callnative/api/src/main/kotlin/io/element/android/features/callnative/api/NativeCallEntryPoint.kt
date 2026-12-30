@@ -21,4 +21,9 @@ import io.element.android.features.call.api.CallData
  */
 fun interface NativeCallEntryPoint {
     fun startCall(callData: CallData)
+
+    /** True only when the bundled controller can enforce a camera-off video answer. */
+    fun supportsCameraOffAnswer(): Boolean = false
+
+    suspend fun answerIncoming(callData: CallData, isStillRinging: () -> Boolean): Boolean = false
 }

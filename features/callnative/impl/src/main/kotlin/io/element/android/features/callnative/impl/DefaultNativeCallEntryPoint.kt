@@ -15,6 +15,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.id.RoomId
@@ -57,38 +58,89 @@ class DefaultNativeCallEntryPoint(
 ) : NativeCallEntryPoint {
     private val startingCall = Mutex()
 
+    private enum class LaunchResult { Opened, Busy, Expired, Failed }
+
+    override fun supportsCameraOffAnswer(): Boolean = SUPPORTS_CAMERA_OFF_ANSWER
+
+    override suspend fun answerIncoming(callData: CallData, isStillRinging: () -> Boolean): Boolean {
+        if (callData.notifyEventId == null || !isStillRinging()) return false
+        val plus = featureFlagService.isFeatureEnabled(FeatureFlags.NativeCallPlus)
+        if (callData.startVideoMuted && (callData.isAudioCall || !plus || !supportsCameraOffAnswer())) return false
+        return if (plus) launchPlusCall(callData, isStillRinging) else startStandardCall(callData, isStillRinging)
+    }
+
     override fun startCall(callData: CallData) {
         appCoroutineScope.launch {
-            // Neither implementation can guarantee a camera-off video answer.
-            if (callData.startVideoMuted && !callData.isAudioCall) return@launch
-            if (!featureFlagService.isFeatureEnabled(FeatureFlags.NativeCallPlus)) {
+            val nativePlus = featureFlagService.isFeatureEnabled(FeatureFlags.NativeCallPlus)
+            if (callData.startVideoMuted && !callData.isAudioCall && (!nativePlus || !supportsCameraOffAnswer())) return@launch
+            if (!nativePlus) {
                 startStandardCall(callData)
                 return@launch
             }
-            // Do not queue taps: a queued second request must not dial once the first one ends.
-            if (!startingCall.tryLock()) return@launch
-            try {
-                val handled = runCatchingExceptions {
-                    withTimeoutOrNull(PLUS_START_TIMEOUT) { startOrResumePlusCall(callData) } == true
-                }.onFailure {
-                    Timber.w("NativeCall: failed to open the call (${it.javaClass.simpleName})")
-                }.getOrDefault(false)
-                if (!handled) context.toast(R.string.error_native_call_open_android)
-            } finally {
-                startingCall.unlock()
+            launchPlusCall(callData)
+        }
+    }
+
+    private suspend fun launchPlusCall(callData: CallData, isStillRinging: () -> Boolean = { true }): Boolean {
+        // Do not queue taps: a queued second request must not dial once the first one ends.
+        if (!startingCall.tryLock()) return false
+        try {
+            val result = runCatchingExceptions {
+                withTimeoutOrNull(PLUS_START_TIMEOUT) { startOrResumePlusCall(callData, isStillRinging) }
+            }.onFailure {
+                Timber.w("NativeCall: failed to open the call (${it.javaClass.simpleName})")
+            }.getOrNull()
+            return when (result) {
+                LaunchResult.Opened -> true
+                LaunchResult.Expired -> false
+                LaunchResult.Busy, LaunchResult.Failed, null -> {
+                    if (isStillRinging()) {
+                        val message = if (result == LaunchResult.Busy) {
+                            R.string.error_native_call_already_active_android
+                        } else {
+                            R.string.error_native_call_open_android
+                        }
+                        context.toast(message)
+                    }
+                    false
+                }
             }
+        } finally {
+            startingCall.unlock()
         }
     }
 
     // Keep the upstream launch order, including notification answers before the Activity exists.
-    private suspend fun startStandardCall(callData: CallData) {
-        val controller = controllers.getOrBuild(callData.sessionId) ?: return
-        controller.startCall(callData.toNativeRequest())
-        if (hasMicrophonePermission()) controller.setMicrophonePermissionGranted(true)
-        if (withTimeoutOrNull(CALL_STATE_TIMEOUT) { controller.state.first { it != null } } != null) {
-            ElementCallActivity.start(context)
-        } else {
-            Timber.w("NativeCall: no call state after $CALL_STATE_TIMEOUT, not opening the call screen")
+    private suspend fun startStandardCall(callData: CallData, isStillRinging: () -> Boolean = { true }): Boolean {
+        val controller = controllers.getOrBuild(callData.sessionId) ?: return false
+        val request = callData.toNativeRequest()
+        if (!isStillRinging()) return false
+        return controller.openNewCall(request) {
+            if (hasMicrophonePermission()) controller.setMicrophonePermissionGranted(true)
+            if (withTimeoutOrNull(CALL_STATE_TIMEOUT) { controller.state.first { it != null } } == null) {
+                Timber.w("NativeCall: no call state after $CALL_STATE_TIMEOUT, not opening the call screen")
+                return@openNewCall LaunchResult.Failed
+            }
+            if (isStillRinging()) LaunchResult.Opened else LaunchResult.Expired
+        } == LaunchResult.Opened
+    }
+
+    private suspend fun ElementCallController.openNewCall(
+        request: ElementCallData,
+        prepare: suspend () -> LaunchResult,
+    ): LaunchResult {
+        var opened = false
+        try {
+            startCall(request)
+            val result = prepare()
+            if (result == LaunchResult.Opened) {
+                ElementCallActivity.start(context)
+                opened = true
+            }
+            return result
+        } finally {
+            // Equal data may belong to a different attempt in the same room.
+            if (!opened && state.value?.callData === request) hangUp()
         }
     }
 
@@ -100,7 +152,7 @@ class DefaultNativeCallEntryPoint(
         isDm = isDm(this),
     )
 
-    private suspend fun startOrResumePlusCall(callData: CallData): Boolean {
+    private suspend fun startOrResumePlusCall(callData: CallData, isStillRinging: () -> Boolean): LaunchResult {
         val running = controllers.withRunningCall()
         val roomId = RoomId(callData.roomId.value)
         if (running != null) {
@@ -108,38 +160,40 @@ class DefaultNativeCallEntryPoint(
             val current = running.state.first { it?.connection != ElementCallConnection.Ended }
             if (current != null) {
                 val sameSession = running === requestedController
+                // An existing attempt may still have a pending camera request even if it is currently off.
+                if (callData.startVideoMuted && !callData.isAudioCall) return LaunchResult.Busy
                 if (sameSession && current.callData.roomId == roomId) {
+                    if (!isStillRinging()) return LaunchResult.Expired
                     if (!current.isMaximized) running.setMaximized(true)
                     ElementCallActivity.start(context)
-                    return true
+                    return LaunchResult.Opened
                 }
                 // The library can replace a lobby in the same session, but not an active call.
                 // A lobby in another session still owns the single call Activity.
                 if (!sameSession || current.connection !is ElementCallConnection.Lobby) {
-                    context.toast(R.string.error_native_call_already_active_android)
-                    return true
+                    return LaunchResult.Busy
                 }
             }
         }
 
-        val controller = controllers.getOrBuild(callData.sessionId) ?: return false
-        val request = callData.toNativeRequest().withNativePlus()
-        controller.startCall(request)
-        // startCall dispatches asynchronously. The previous lobby can still be in the state flow
-        // while it closes, so neither the permission nor the Activity may target the first non-null value.
-        controller.state.first { it?.callData == request }
-        val current = controller.state.value ?: return false
-        if (current.callData != request || current.connection == ElementCallConnection.Ended) return false
-        // The permission dialog still belongs to the Activity. Only forward an existing grant,
-        // so notification answers can start even when there is no app screen behind the incoming call.
-        if (!current.isMicrophonePermissionGranted &&
-            (current.connection == ElementCallConnection.RequestingPermission || current.connection is ElementCallConnection.Lobby) &&
-            hasMicrophonePermission()
-        ) {
-            controller.setMicrophonePermissionGranted(true)
+        val controller = controllers.getOrBuild(callData.sessionId) ?: return LaunchResult.Failed
+        val request = callData.toNativeRequest().withNativePlus(startVideoMuted = callData.startVideoMuted && !callData.isAudioCall)
+        if (!isStillRinging()) return LaunchResult.Expired
+        return controller.openNewCall(request) {
+            // The previous lobby can still be visible while the controller replaces it.
+            controller.state.first { it?.callData == request }
+            val current = controller.state.value ?: return@openNewCall LaunchResult.Failed
+            if (current.callData != request || current.connection == ElementCallConnection.Ended) return@openNewCall LaunchResult.Failed
+            if (callData.startVideoMuted && current.callData !== request) return@openNewCall LaunchResult.Busy
+            if (!isStillRinging()) return@openNewCall LaunchResult.Expired
+            if (!current.isMicrophonePermissionGranted &&
+                (current.connection == ElementCallConnection.RequestingPermission || current.connection is ElementCallConnection.Lobby) &&
+                hasMicrophonePermission()
+            ) {
+                controller.setMicrophonePermissionGranted(true)
+            }
+            LaunchResult.Opened
         }
-        ElementCallActivity.start(context)
-        return true
     }
 
     private fun hasMicrophonePermission(): Boolean =

@@ -53,6 +53,28 @@ class DefaultElementCallEntryPointTest : RobolectricTest() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun `tracked widget answers refuse expired rings and camera-off requests before opening the screen`() = runTest {
+        val entry = createEntryPoint()
+        val video = CallData(A_SESSION_ID, A_ROOM_ID, isAudioCall = false, notifyEventId = "\$ring")
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        assertThat(entry.answerIncoming(video) { false }).isFalse()
+        assertThat(entry.answerIncoming(video.copy(startVideoMuted = true)) { true }).isFalse()
+        assertThat(app.nextStartedActivity).isNull()
+        assertThat(entry.answerIncoming(video) { true }).isTrue()
+        assertThat(app.nextStartedActivity).isNotNull()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a camera-off video answer cannot fall back to the widget when native calling is disabled`() = runTest {
+        createEntryPoint().startCall(CallData(A_SESSION_ID, A_ROOM_ID, isAudioCall = false, notifyEventId = "\$ring", startVideoMuted = true))
+        advanceUntilIdle()
+
+        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun `startCall - routes to the native call stack when the feature flag is on`() = runTest {
         val startNativeCallLambda = lambdaRecorder<CallData, Unit> {}
         val entryPoint = createEntryPoint(

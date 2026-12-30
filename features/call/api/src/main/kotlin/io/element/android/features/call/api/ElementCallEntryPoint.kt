@@ -21,6 +21,12 @@ interface ElementCallEntryPoint {
      */
     fun startCall(callData: CallData)
 
+    /** Whether the installed engine can join a video call without publishing local video. */
+    fun supportsCameraOffAnswer(): Boolean = false
+
+    /** False leaves the current ring available to answer again; never fall back to a video start. */
+    suspend fun answerIncoming(callData: CallData, isStillRinging: () -> Boolean): Boolean = false
+
     /**
      * Handle an incoming call.
      * @param callData The data of call.

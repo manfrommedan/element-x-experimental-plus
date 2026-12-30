@@ -11,7 +11,13 @@ import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallInterruption
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
+import io.element.android.call.api.rtc.MatrixRtcConnectionState
+import io.element.android.call.api.rtc.MatrixRtcReceiveStats
+import io.element.android.call.api.rtc.MatrixRtcStreamKind
+import io.element.android.call.api.rtc.MatrixRtcStreamRef
+import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
+import kotlin.math.roundToInt
 
 internal data class NativePhoneCallState(
     val peerId: String?,
@@ -20,7 +26,35 @@ internal data class NativePhoneCallState(
     val status: NativePhoneCallStatus,
     val connectedAtElapsedMs: Long?,
     val peerAudioLevel: Float,
+    val peerTileId: MatrixRtcTileId?,
+    val audioStats: PhoneAudioSample?,
+    val isServerUnreachable: Boolean,
+    val lossPercent: Double?,
 )
+
+internal data class PhoneAudioInterval(val sample: PhoneAudioSample?, val lossPercent: Double?) {
+    fun update(next: PhoneAudioSample?): PhoneAudioInterval {
+        if (sample == next) return this
+        return PhoneAudioInterval(next, sample?.let { next?.lossSince(it) })
+    }
+}
+
+internal data class PhoneAudioSample(val jitterMs: Int, val received: Long, val lost: Long) {
+    /** Late packets can lower the loss counter. A restarted stream needs a fresh baseline. */
+    fun lossSince(previous: PhoneAudioSample): Double? {
+        if (received < previous.received) return null
+        val receivedDelta = received - previous.received
+        val lostDelta = (lost.toDouble() - previous.lost).coerceAtLeast(0.0)
+        val expected = receivedDelta + lostDelta
+        return if (expected > 0) 100 * lostDelta / expected else null
+    }
+}
+
+/** RTP jitter is in seconds, not round-trip latency. Loss counters are cumulative for this stream. */
+internal fun MatrixRtcReceiveStats.phoneAudioStats(): PhoneAudioSample? {
+    if (packetsReceived <= 0 || !jitter.isFinite() || jitter < 0 || jitter * 1000 > Int.MAX_VALUE) return null
+    return PhoneAudioSample((jitter * 1000).roundToInt(), packetsReceived, packetsLost)
+}
 
 internal enum class NativePhoneCallStatus {
     Calling,
@@ -72,17 +106,20 @@ internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState?
         ?: remote?.userId
         ?: ownUserId?.let { ownId -> roomMembers.keys.singleOrNull { it != ownId } }
     val peer = peerId?.let(roomMembers::get)
-    val audioLevel = if (status == NativePhoneCallStatus.Connected) {
-        remote?.let { audioLevels[it.id.memberId]?.level }?.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f
-    } else {
-        0f
-    }
+    // Audio meters can outlive a mute or a media interruption. Detail may arrive after the first meter.
+    val detail = remote?.let { roster.detail[it.id] }
+    val canHearPeer = detail == null || (!detail.isMicrophoneMuted && detail.connection == MatrixRtcConnectionState.CONNECTED)
+    val audiblePeer = remote?.id?.takeIf { status == NativePhoneCallStatus.Connected && canHearPeer }
     return NativePhoneCallState(
+        lossPercent = null,
         peerId = peerId?.value,
         displayName = peer?.displayName ?: roomName ?: peerId?.value,
         avatarUrl = peer?.avatarUrl,
         status = status,
         connectedAtElapsedMs = connectedAtElapsedMs.takeIf { connection == ElementCallConnection.Connected },
-        peerAudioLevel = audioLevel,
+        peerAudioLevel = audiblePeer?.let { audioLevels[it.memberId]?.level }?.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f,
+        peerTileId = audiblePeer,
+        audioStats = audiblePeer?.let { receiveStats[MatrixRtcStreamRef(it.memberId, MatrixRtcStreamKind.MICROPHONE)]?.phoneAudioStats() },
+        isServerUnreachable = status == NativePhoneCallStatus.Connected && interruptions.any { it is ElementCallInterruption.OwnServer },
     )
 }

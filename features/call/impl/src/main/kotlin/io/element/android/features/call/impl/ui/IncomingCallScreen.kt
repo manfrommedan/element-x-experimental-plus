@@ -237,7 +237,7 @@ internal fun IncomingCallScreenPreview(
         notificationData = scenario.data,
         onAnswer = {},
         onCancel = {},
-        onAnswerWithoutCamera = null,
+        onAnswerWithoutCamera = if (scenario.nativePlus) ({ _ -> }) else null,
         phoneStyleIncomingCall = scenario.nativePlus,
         nativePlus = scenario.nativePlus,
     )

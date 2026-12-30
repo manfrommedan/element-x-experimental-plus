@@ -19,6 +19,7 @@ android {
         "elementCallNativePlus requires elementCallLocalVersion pointing to the Native+ companion."
     }
     sourceSets.getByName("main").kotlin.srcDir(if (nativePlusApi) "src/nativePlus/kotlin" else "src/upstream/kotlin")
+    if (nativePlusApi) sourceSets.getByName("main").manifest.srcFile("src/nativePlus/AndroidManifest.xml")
 }
 
 setupDependencyInjection(generateNodeFactories = false)

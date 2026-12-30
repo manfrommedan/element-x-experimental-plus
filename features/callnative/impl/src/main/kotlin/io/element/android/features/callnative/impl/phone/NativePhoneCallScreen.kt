@@ -18,6 +18,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -43,8 +44,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,11 +56,16 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -77,11 +85,15 @@ import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 internal fun NativePhoneCallScreen(
     state: NativePhoneCallState,
+    showStats: Boolean,
+    onToggleStats: () -> Unit,
     audioDevices: ImmutableList<CallAudioDevice>,
     selectedAudioDevice: CallAudioDevice?,
     isMicrophoneMuted: Boolean,
@@ -124,7 +136,7 @@ internal fun NativePhoneCallScreen(
                 viewportHeight = if (constraints.hasBoundedHeight) maxHeight else 0.dp,
                 avatar = { avatarSize -> PhoneCallAvatar(state, accent, avatarSize) },
                 details = {
-                    PhoneCallDetails(state, accent)
+                    PhoneCallDetails(state, accent, showStats, onToggleStats)
                     if (isCameraPermissionRefused) {
                         Text(
                             text = stringResource(R.string.screen_native_phone_call_camera_permission_android),
@@ -364,7 +376,7 @@ private fun PhoneCallAvatar(state: NativePhoneCallState, accent: Color, avatarSi
 }
 
 @Composable
-private fun PhoneCallDetails(state: NativePhoneCallState, accent: Color) {
+private fun PhoneCallDetails(state: NativePhoneCallState, accent: Color, showStats: Boolean, onToggleStats: () -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -400,16 +412,19 @@ private fun PhoneCallDetails(state: NativePhoneCallState, accent: Color) {
             }
             FlowRow(
                 modifier = Modifier.background(ElementTheme.colors.bgSubtlePrimary, RoundedCornerShape(percent = 50))
+                    .then(
+                        if (phase == NativePhoneCallStatus.Connected && (state.peerTileId != null || showStats)) {
+                            Modifier.clickable(onClickLabel = stringResource(R.string.a11y_native_call_toggle_stats_android), onClick = onToggleStats)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(Modifier.size(6.dp).background(accent, RoundedCornerShape(percent = 50)))
-                Text(
-                    text = stringResource(label),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    textAlign = TextAlign.Center,
-                )
+                PhoneCallStatusLabel(stringResource(label))
                 if (connectedAt != null) {
                     Text(
                         text = rememberElapsedCallTime(connectedAt),
@@ -419,7 +434,62 @@ private fun PhoneCallDetails(state: NativePhoneCallState, accent: Color) {
                 }
             }
         }
+        if (state.isServerUnreachable) {
+            Text(
+                text = stringResource(R.string.screen_native_phone_call_server_unreachable_android),
+                color = ElementTheme.colors.iconWarningPrimary,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (showStats && (state.peerTileId != null || state.audioStats != null)) {
+            val sample = state.audioStats
+            val percent = state.lossPercent
+            Text(
+                text = if (sample != null && percent != null) {
+                    stringResource(R.string.screen_native_phone_call_stats_android, sample.jitterMs, percent)
+                } else {
+                    stringResource(R.string.screen_native_phone_call_stats_pending_android)
+                },
+                color = ElementTheme.colors.textSecondary,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
+}
+
+@Composable
+private fun PhoneCallStatusLabel(label: String) {
+    val activity = LocalActivity.current as? ComponentActivity
+    val text = if (activity != null && label.endsWith('…') && !LocalInspectionMode.current) {
+        val dots by produceState(3, activity, label) {
+            val motion = currentCoroutineContext()[MotionDurationScale]
+            activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                snapshotFlow { motion?.scaleFactor != 0f }.collectLatest { enabled ->
+                    value = 3
+                    while (enabled) {
+                        delay(400L)
+                        value = value % 3 + 1
+                    }
+                }
+            }
+        }
+        // Keep the text width fixed so neither the status nor the adjacent timer moves.
+        buildAnnotatedString {
+            append(label.dropLast(1))
+            append(".".repeat(dots))
+            withStyle(SpanStyle(color = Color.Transparent)) { append(".".repeat(3 - dots)) }
+        }
+    } else {
+        AnnotatedString(label)
+    }
+    Text(
+        text = text,
+        modifier = Modifier.clearAndSetSemantics {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = label
+        },
+        textAlign = TextAlign.Center,
+    )
 }
 
 @Composable

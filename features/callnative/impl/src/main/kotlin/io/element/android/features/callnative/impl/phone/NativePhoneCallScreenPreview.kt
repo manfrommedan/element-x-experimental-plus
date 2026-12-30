@@ -28,7 +28,10 @@ internal data class PhoneCallScenario(
 
 internal class PhoneCallScenarioPreviewParam : PreviewParameterProvider<PhoneCallScenario> {
     override val values = NativePhoneCallStatus.entries.asSequence().map { PhoneCallScenario(previewState(it)) } +
-        PhoneCallScenario(previewState(NativePhoneCallStatus.Connected), headset = true, muted = true, cameraRefused = true)
+        PhoneCallScenario(previewState(NativePhoneCallStatus.Connected), headset = true, muted = true, cameraRefused = true) +
+        PhoneCallScenario(
+            previewState(NativePhoneCallStatus.Connected).copy(isServerUnreachable = true, audioStats = PhoneAudioSample(32, 197, 3), lossPercent = 1.5)
+        )
 }
 
 @PreviewsDayNight
@@ -42,6 +45,8 @@ internal fun NativePhoneCallScreenPreview(@PreviewParameter(PhoneCallScenarioPre
             val bluetooth = CallAudioDevice(id = 3, type = CallAudioDeviceType.BLUETOOTH, productName = "Wireless headset")
             NativePhoneCallScreen(
                 state = scenario.state,
+                showStats = scenario.state.audioStats != null,
+                onToggleStats = {},
                 audioDevices = if (headset) persistentListOf(bluetooth, earpiece, speaker) else persistentListOf(earpiece, speaker),
                 selectedAudioDevice = if (headset) bluetooth else earpiece,
                 isMicrophoneMuted = scenario.muted,
@@ -76,4 +81,8 @@ private fun previewState(status: NativePhoneCallStatus) = NativePhoneCallState(
     status = status,
     connectedAtElapsedMs = 0L.takeIf { status == NativePhoneCallStatus.Connected || status == NativePhoneCallStatus.Reconnecting },
     peerAudioLevel = if (status == NativePhoneCallStatus.Connected) 0.6f else 0f,
+    peerTileId = null,
+    audioStats = null,
+    isServerUnreachable = false,
+    lossPercent = null,
 )

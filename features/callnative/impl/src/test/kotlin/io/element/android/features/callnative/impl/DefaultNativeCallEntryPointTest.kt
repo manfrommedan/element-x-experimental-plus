@@ -9,6 +9,10 @@ package io.element.android.features.callnative.impl
 
 import android.Manifest
 import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import io.element.android.call.api.ElementCallConnection
@@ -32,6 +36,7 @@ import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -275,15 +280,85 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
     }
 
     @Test
-    fun `a video answer with a camera-off requirement never starts an unsupported call`() = runTest {
+    fun `a camera-off video answer is refused when Native Plus is disabled`() = runTest {
         val controller = FakeElementCallController()
-        val entryPoint = createEntryPoint(controller)
+        val entryPoint = createEntryPoint(controller, nativePlus = false)
 
         entryPoint.startCall(A_CALL_DATA.copy(isAudioCall = false, notifyEventId = "\$ring", startVideoMuted = true))
         runCurrent()
 
         assertThat(controller.startedCalls).isEmpty()
         assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
+    }
+
+    @Test
+    fun `a pending video join in the same room cannot satisfy a camera-off answer`() = runTest {
+        val controller = FakeElementCallController()
+        controller.state.value = ElementCallSnapshot(
+            callData = EXISTING_CALL.copy(intent = MatrixRtcCallIntent.VIDEO),
+            connection = ElementCallConnection.Joining,
+            isCameraEnabled = false,
+            isMaximized = false,
+        )
+        val entry = createEntryPoint(controller)
+        val opened = entry.answerIncoming(A_CALL_DATA.copy(isAudioCall = false, notifyEventId = "\$ring", startVideoMuted = true)) { true }
+        assertThat(opened).isFalse()
+        assertThat(controller.maximizedCalls).isEmpty()
+        assertThat(controller.startedCalls).isEmpty()
+        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
+    }
+
+    @Test
+    fun `a refused camera-off answer releases the launch gate for a retry`() = runTest {
+        val controller = FakeElementCallController()
+        val entry = createEntryPoint(controller, roomInfo = aRoomInfo(isDm = true))
+        val video = A_CALL_DATA.copy(isAudioCall = false, notifyEventId = "\$ring", startVideoMuted = true)
+        assertThat(entry.answerIncoming(video) { false }).isFalse()
+        assertThat(controller.startedCalls).isEmpty()
+        val retry = async { entry.answerIncoming(video) { true } }
+        runCurrent()
+        if (entry.supportsCameraOffAnswer()) {
+            val request = controller.startedCalls.single()
+            assertThat(request.isStartingCall).isFalse()
+            assertThat(request.intent).isEqualTo(MatrixRtcCallIntent.VIDEO)
+            controller.state.value = ElementCallSnapshot(request, ElementCallConnection.RequestingPermission)
+            assertThat(retry.await()).isTrue()
+        } else {
+            assertThat(retry.await()).isFalse()
+            assertThat(controller.startedCalls).isEmpty()
+        }
+    }
+
+    @Test
+    fun `an answer withdrawn before permission never opens the activity or enables the microphone`() = runTest {
+        grantMicrophonePermission()
+        val controller = FakeElementCallController()
+        val entry = createEntryPoint(controller, roomInfo = aRoomInfo(isDm = true))
+        var ringing = true
+        val answer = async { entry.answerIncoming(A_CALL_DATA.copy(isAudioCall = false, notifyEventId = "\$ring", startVideoMuted = true)) { ringing } }
+        runCurrent()
+        ringing = false
+        if (entry.supportsCameraOffAnswer()) {
+            controller.state.value = ElementCallSnapshot(controller.startedCalls.single(), ElementCallConnection.RequestingPermission)
+        }
+        assertThat(answer.await()).isFalse()
+        assertThat(controller.microphonePermissionAnswers).isEmpty()
+        assertThat(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity).isNull()
+    }
+
+    @Test
+    fun `only a compatible companion receives a camera-off video answer`() = runTest {
+        val controller = FakeElementCallController()
+        val entryPoint = createEntryPoint(controller, roomInfo = aRoomInfo(isDm = true))
+        entryPoint.startCall(A_CALL_DATA.copy(isAudioCall = false, notifyEventId = "\$ring", startVideoMuted = true))
+        runCurrent()
+
+        if (entryPoint.supportsCameraOffAnswer()) {
+            val expected = ElementCallData(EXISTING_CALL.roomId, MatrixRtcCallIntent.VIDEO, isStartingCall = false, isDm = true)
+            assertThat(controller.startedCalls.single()).isEqualTo(expected.withNativePlus(startVideoMuted = true))
+        } else {
+            assertThat(controller.startedCalls).isEmpty()
+        }
     }
 
     @Test
@@ -298,6 +373,24 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         assertThat(controller.startedCalls.single().isDm).isFalse()
     }
 
+    @Test
+    fun `failed activity launch rolls back only the newly created incoming attempt`() = runTest {
+        val controller = FakeElementCallController()
+        val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun startActivity(intent: Intent, options: android.os.Bundle?) = throw ActivityNotFoundException()
+        }
+        val entry = createEntryPoint(controller, context = context)
+        val incoming = A_CALL_DATA.copy(notifyEventId = "\$ring")
+        val answer = async { entry.answerIncoming(incoming) { true } }
+        runCurrent()
+        controller.state.value = ElementCallSnapshot(controller.startedCalls.single(), ElementCallConnection.RequestingPermission)
+        assertThat(answer.await()).isFalse()
+        assertThat(controller.hangUpCount).isEqualTo(1)
+        controller.state.value = ElementCallSnapshot(EXISTING_CALL, ElementCallConnection.Connected)
+        assertThat(entry.answerIncoming(incoming) { true }).isFalse()
+        assertThat(controller.hangUpCount).isEqualTo(1)
+    }
+
     private fun grantMicrophonePermission() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
     }
@@ -308,8 +401,9 @@ class DefaultNativeCallEntryPointTest : RobolectricTest() {
         roomInfo: RoomInfo? = aRoomInfo(isDm = false),
         controllers: ElementCallControllers = FakeElementCallControllers(controller.takeIf { sessionCanBeRestored }),
         nativePlus: Boolean = true,
+        context: Context = InstrumentationRegistry.getInstrumentation().targetContext as Application,
     ) = DefaultNativeCallEntryPoint(
-        context = InstrumentationRegistry.getInstrumentation().targetContext as Application,
+        context = context,
         controllers = controllers,
         appCoroutineScope = this,
         featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.NativeCallPlus.key to nativePlus)),

@@ -12,11 +12,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallData
+import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
 
 // Upstream has no per-attempt extensions. Only the host's UI can opt in.
-internal fun ElementCallData.withNativePlus(): ElementCallData = this
+internal const val SUPPORTS_CAMERA_OFF_ANSWER = false
+
+internal val ElementCallSnapshot.nativeAttemptId: String? get() = connectedAtElapsedMs?.toString()
+
+internal fun ElementCallData.withNativePlus(startVideoMuted: Boolean = false): ElementCallData {
+    require(!startVideoMuted)
+    return this
+}
 
 @Composable
 internal fun FeatureFlagService.nativePlusEnabled(controller: ElementCallController): Boolean =

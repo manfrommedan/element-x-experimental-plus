@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Element Creations Ltd.
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
+  ~ See the LICENSE files in the repository root for full details.
+  -->
+<resources>
+    <string name="screen_native_phone_call_stats_pending_android">"Ожидание статистики звука…"</string>
+    <string name="a11y_native_call_toggle_stats_android">"Показать или скрыть статистику звука"</string>
+    <string name="screen_native_phone_call_stats_android">"Джиттер: %1$d мс · Потери пакетов: %2$.1f%%"</string>
+    <string name="screen_native_phone_call_server_unreachable_android">"Сервер недоступен. Голосовая связь сохраняется."</string>
+    <string name="screen_native_phone_call_calling_android">"Вызов…"</string>
+    <string name="screen_native_phone_call_waiting_android">"Ожидание ответа…"</string>
+    <string name="screen_native_phone_call_connecting_android">"Соединение…"</string>
+    <string name="screen_native_phone_call_reconnecting_android">"Переподключение…"</string>
+    <string name="screen_native_phone_call_connected_android">"Соединено"</string>
+    <string name="screen_native_phone_call_audio_android">"Звук"</string>
+    <string name="screen_native_phone_call_camera_android">"Камера"</string>
+    <string name="screen_native_phone_call_microphone_android">"Микрофон"</string>
+    <string name="screen_native_phone_call_hang_up_android">"Завершить"</string>
+    <string name="a11y_native_phone_call_audio_output_android">"Устройство вывода звука"</string>
+    <string name="screen_native_phone_call_earpiece_android">"Телефон"</string>
+    <string name="screen_native_phone_call_speaker_android">"Динамик"</string>
+    <string name="screen_native_phone_call_bluetooth_android">"Bluetooth"</string>
+    <string name="screen_native_phone_call_headset_android">"Гарнитура"</string>
+    <string name="a11y_native_phone_call_enable_camera_android">"Включить камеру"</string>
+    <string name="a11y_native_call_face_light_android">"Подсветка лица"</string>
+    <string name="screen_native_phone_call_camera_permission_android">"Доступ к камере запрещён. Разрешите его в настройках Android."</string>
+    <string name="a11y_native_phone_call_standard_controls_android">"Показать стандартные элементы управления звонком"</string>
+    <string name="a11y_native_phone_call_end_android">"Завершить звонок"</string>
+    <string name="error_native_call_already_active_android">"Вы уже участвуете в звонке."</string>
+    <string name="error_native_call_open_android">"Не удалось открыть звонок. Попробуйте ещё раз."</string>
+</resources>

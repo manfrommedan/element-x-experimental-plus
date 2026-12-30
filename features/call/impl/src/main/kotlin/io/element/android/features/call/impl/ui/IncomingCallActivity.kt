@@ -154,8 +154,11 @@ class IncomingCallActivity : AppCompatActivity() {
                         notificationData = notificationData,
                         onAnswer = ::onAnswer,
                         onCancel = { onCancel(notificationData) },
-                        // Neither bundled stack currently honours a camera-off request on answer.
-                        onAnswerWithoutCamera = null,
+                        onAnswerWithoutCamera = if (incomingStyle == CallCustomization.NativePlus && elementCallEntryPoint.supportsCameraOffAnswer()) {
+                            { ring -> answerCall(ring, startVideoMuted = true) }
+                        } else {
+                            null
+                        },
                         phoneStyleIncomingCall = incomingStyle.isEnabled,
                         nativePlus = incomingStyle == CallCustomization.NativePlus,
                     )
@@ -205,7 +208,9 @@ class IncomingCallActivity : AppCompatActivity() {
     private fun answerImmediatelyIfAsked(intent: Intent?): Boolean {
         if (intent == null || !intent.getBooleanExtra(EXTRA_ANSWER_IMMEDIATELY, false)) return false
         val notificationData = intent.ringingNotification() ?: return false
-        if (answerCall(notificationData, allowUntracked = displayedRing == null) || displayedRing == null) finish()
+        val displayed = displayedRing?.matchesRing(notificationData) == true
+        val answering = answerCall(notificationData, allowUntracked = displayedRing == null)
+        if (displayedRing == null || (answering && !displayed)) finish()
         return true
     }
 
@@ -213,7 +218,7 @@ class IncomingCallActivity : AppCompatActivity() {
         answerCall(notificationData)
     }
 
-    private fun answerCall(notificationData: CallNotificationData, allowUntracked: Boolean = false): Boolean {
+    private fun answerCall(notificationData: CallNotificationData, allowUntracked: Boolean = false, startVideoMuted: Boolean = false): Boolean {
         if (didAnswer || !activeCallManager.canAnswerIncomingCall(notificationData, allowUntracked)) return false
         didAnswer = true
         stopRingtone()
@@ -225,7 +230,24 @@ class IncomingCallActivity : AppCompatActivity() {
             // onCreate are what get us past the keyguard.
             getSystemService<KeyguardManager>()?.requestDismissKeyguard(this, null)
         }
-        elementCallEntryPoint.startCall(notificationData.toCallData())
+        if (displayedRing?.matchesRing(notificationData) == true) {
+            val manager = activeCallManager
+            val stillRinging = { manager.canAnswerIncomingCall(notificationData, allowUntracked = false) }
+            appCoroutineScope.launch(Dispatchers.Main.immediate) {
+                val opened = runCatchingExceptions {
+                    elementCallEntryPoint.answerIncoming(notificationData.toCallData().copy(startVideoMuted = startVideoMuted), stillRinging)
+                }.getOrDefault(false)
+                if (isDestroyed || isFinishing || displayedRing?.matchesRing(notificationData) != true) return@launch
+                if (opened) {
+                    finish()
+                } else if (stillRinging()) {
+                    didAnswer = false
+                    if (intent?.getBooleanExtra(EXTRA_PLAY_RINGTONE, false) == true) startRingtone(notificationData)
+                }
+            }
+        } else if (!startVideoMuted) {
+            elementCallEntryPoint.startCall(notificationData.toCallData())
+        }
         return true
     }
 

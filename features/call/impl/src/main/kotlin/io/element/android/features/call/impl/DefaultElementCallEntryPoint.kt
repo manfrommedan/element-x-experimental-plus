@@ -40,12 +40,25 @@ class DefaultElementCallEntryPoint(
         const val REQUEST_CODE = 2255
     }
 
+    override fun supportsCameraOffAnswer(): Boolean = nativeCallEntryPoint.supportsCameraOffAnswer()
+
+    override suspend fun answerIncoming(callData: CallData, isStillRinging: () -> Boolean): Boolean {
+        if (featureFlagService.isFeatureEnabled(FeatureFlags.NativeCall)) {
+            return nativeCallEntryPoint.answerIncoming(callData, isStillRinging)
+        }
+        if (callData.startVideoMuted || !isStillRinging()) return false
+        context.startActivity(IntentProvider.createIntent(context, callData))
+        return true
+    }
+
     override fun startCall(callData: CallData) {
         // The flag is backed by storage, so it has to be read asynchronously. Caching it in an
         // eagerly started StateFlow would race: a call placed just after app start could be routed
         // on the default value before the real one arrived.
         appCoroutineScope.launch {
             val useNativeCall = featureFlagService.isFeatureEnabled(FeatureFlags.NativeCall)
+            // Never fall back to the widget if Labs changed while the incoming screen was open.
+            if (!useNativeCall && callData.startVideoMuted && !callData.isAudioCall) return@launch
             Timber.i("startCall: roomId=${callData.roomId}, nativeCall=$useNativeCall")
             if (useNativeCall) {
                 nativeCallEntryPoint.startCall(callData)

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <application>
+        <service
+            android:name="io.element.android.call.impl.services.ElementCallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera|mediaProjection"
+            tools:node="merge"
+            tools:replace="android:foregroundServiceType" />
+    </application>
+</manifest>

@@ -72,6 +72,11 @@ when building Element X. The usual published dependency remains unchanged. This 
 segmentation model and built-in background assets from the bundled Element Call Plus AAR; it does
 not load the WebView, change Rust, or download a model at runtime.
 
+The fork is not a binary drop-in replacement for 0.2.0. The Kotlin constructors and `copy`
+methods of `ElementCallData` and `ElementCallSnapshot` have different JVM descriptors. Publish
+the API, implementation, UI, test fixtures and BOM from the same revision under one local version
+and recompile consumers against it. Do not mix precompiled upstream modules with the fork.
+
 The branch uses bundled LiteRT, not MediaPipe Tasks or its DataTransport logger. It runs the
 bundled selfie model locally and rejects a different model until its preprocessing and output
 contract have been reviewed. The temporary telemetry opt-in manifest entry is no longer needed.
@@ -111,8 +116,24 @@ call on a low-end device before enabling effects in a release.
 | Video and groups | Tap the small video or its swap button to switch views in a native direct call when both cameras are on. Drag still moves the small video. Group layout and Android PiP are unchanged. | Verify swap, drag, rotation, camera-off and screen share, and that Android PiP still shows the peer even when their video is small. |
 | System calling | No promised headset answer, hold or network busy signal. | Use Android Telecom only when the native stack can honor hold in both directions. Report remote busy only if Matrix actually provides that signal. |
 
-The incoming screen does not offer a camera-off answer until a call engine can guarantee it.
-The embedded widget does not understand the previous `startVideoMuted` URL parameter.
+With the matching companion and Native+ enabled, the incoming video screen offers **Answer without
+camera**. This stays a video call; neither an existing camera permission nor a delayed grant starts
+local video. Verify the peer can see video only after an explicit camera tap. The published 0.2.0
+library and embedded widget do not support this choice, so the button is hidden there.
+
+The companion build adds the `mediaProjection` service type and `FOREGROUND_SERVICE_MEDIA_PROJECTION`
+permission to the merged manifest. Review the Play declaration before release. Only an opted-in
+call exposes sharing. Test Android's consent prompt, refusal, rotation, stopping from the system
+notification and enabling the camera during a share. A new share requires a fresh grant.
+The controller waits up to five seconds for the service to confirm its foreground type before
+claiming a grant. End a call while the consent dialog is open, redial the same room and verify
+that a result from the previous attempt cannot start sharing or enable the camera.
+
+On a direct voice call, tap the connected status to see remote microphone jitter and packet loss
+between successive MatrixRTC reports. Sampling stops when hidden. Jitter is not latency. A homeserver outage is shown
+separately while media is connected. Ending a connected Native+ call in the foreground shows a
+short, dismissible duration summary without delaying teardown. Check that the summary is skipped
+in PiP and on the lock screen, and that immediately answering another call replaces it.
 
 The visual phases follow the controller: blue while setting up, green once media connects, amber
 while reconnecting. “Waiting for an answer” means the ring event was sent, not that a remote device

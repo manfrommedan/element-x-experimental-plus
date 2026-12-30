@@ -6,6 +6,10 @@
   ~ See the LICENSE files in the repository root for full details.
   -->
 <resources>
+    <string name="screen_native_phone_call_stats_pending_android">"Waiting for audio statistics…"</string>
+    <string name="a11y_native_call_toggle_stats_android">"Show or hide audio statistics"</string>
+    <string name="screen_native_phone_call_stats_android">"Jitter: %1$d ms · Packet loss: %2$.1f%%"</string>
+    <string name="screen_native_phone_call_server_unreachable_android">"Homeserver unavailable. Audio is still connected."</string>
     <string name="screen_native_phone_call_calling_android">"Calling…"</string>
     <string name="screen_native_phone_call_waiting_android">"Waiting for an answer…"</string>
     <string name="screen_native_phone_call_connecting_android">"Connecting…"</string>

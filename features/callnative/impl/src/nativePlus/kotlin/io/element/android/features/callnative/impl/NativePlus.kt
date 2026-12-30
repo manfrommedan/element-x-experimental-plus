@@ -12,12 +12,21 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallData
+import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 // One decision per attempt: changing Labs cannot remove an active background mid-call.
-internal fun ElementCallData.withNativePlus(): ElementCallData = copy(isNativePlusEnabled = true)
+internal const val SUPPORTS_CAMERA_OFF_ANSWER = true
+
+internal val ElementCallSnapshot.nativeAttemptId: String? get() = attemptId
+
+internal fun ElementCallData.withNativePlus(startVideoMuted: Boolean = false): ElementCallData = copy(
+    isNativePlusEnabled = true,
+    startVideoMuted = startVideoMuted,
+    enableScreenSharing = true,
+)
 
 @Composable
 internal fun FeatureFlagService.nativePlusEnabled(controller: ElementCallController): Boolean {
