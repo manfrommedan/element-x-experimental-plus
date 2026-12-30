@@ -18,6 +18,8 @@ jobs:
   build:
     name: Build "Element X+" APKs
     runs-on: ubuntu-latest
+    env:
+      NATIVE_CALL_VERSION: 0.2.0-effects-local
     steps:
       - name: Free disk space
         uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be
@@ -46,6 +48,21 @@ jobs:
         uses: gradle/actions/setup-gradle@50e97c2cd7a37755bbfafc9c5b7cafaece252f6e # v6.1.0
         with:
           cache-read-only: false
+
+      - name: Check out the Native+ companion
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: manfrommedan/element-android-call-experimental-plus
+          ref: 619e7f788f4c9216559f62304c0b18c37bf19d35
+          path: build/native-call
+          persist-credentials: false
+
+      - name: Build Native+ release libraries and BOM in Maven Local
+        working-directory: build/native-call
+        run: |
+          ./gradlew --no-daemon -PVERSION_NAME="$NATIVE_CALL_VERSION" \
+            :call:api:publishToMavenLocal :call:impl:publishToMavenLocal \
+            :call:ui:publishToMavenLocal :call:test:publishToMavenLocal :bom:publishToMavenLocal
 
       - name: Decode release keystore
         # Pulls the PKCS12 keystore from a base64-encoded GitHub Secret and
@@ -86,7 +103,9 @@ jobs:
           ELEMENT_ANDROID_MAPTILER_DARK_MAP_ID: ${{ secrets.ELEMENT_ANDROID_MAPTILER_DARK_MAP_ID }}
           ELEMENT_PLUS_KEYSTORE_PASSWORD: ${{ secrets.ELEMENT_PLUS_KEYSTORE_PASSWORD }}
           ELEMENT_PLUS_KEY_ALIAS: ${{ secrets.ELEMENT_PLUS_KEY_ALIAS }}
-        run: ./gradlew :app:assembleFdroidPlusRelease --stacktrace
+        run: |
+          ./gradlew :app:assembleFdroidPlusRelease --stacktrace \
+            -PelementCallLocalVersion="$NATIVE_CALL_VERSION" -PelementCallNativePlus=true
 
       - name: Collect build metadata
         id: meta

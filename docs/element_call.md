@@ -65,10 +65,12 @@ does not transmit video until the camera is requested again.
 
 ### Testing native blur and backgrounds
 
-The companion `element-call-android` branch `feature/native-camera-effects` is based on tag
-`v0.2.0`. Publish that branch locally with `./gradlew publishToMavenLocal
--PVERSION_NAME=0.2.0-effects-local` and pass `-PelementCallLocalVersion=0.2.0-effects-local -PelementCallNativePlus=true`
-when building Element X. The usual published dependency remains unchanged. This branch reuses the
+The manual `build-experimental.yml` workflow builds the [Native+ companion](https://github.com/manfrommedan/element-android-call-experimental-plus)
+at a pinned commit before assembling F-Droid Plus. To reproduce it locally, check out the same
+revision in the companion repository and run `./gradlew publishToMavenLocal -PVERSION_NAME=0.2.0-effects-local`.
+Pass `-PelementCallLocalVersion=0.2.0-effects-local -PelementCallNativePlus=true` when building
+Element X. Without those flags Gradle still selects the upstream release. Native+ remains opt-in
+in Labs even in a build containing the companion. This branch reuses the
 segmentation model and built-in background assets from the bundled Element Call Plus AAR; it does
 not load the WebView, change Rust, or download a model at runtime.
 
