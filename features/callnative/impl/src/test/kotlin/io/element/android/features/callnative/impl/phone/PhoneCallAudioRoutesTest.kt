@@ -20,7 +20,6 @@ class PhoneCallAudioRoutesTest {
         val devices = listOf(first, second, EARPIECE, SPEAKER)
         assertThat(devices.currentRoute(second)).isEqualTo(second)
         assertThat((devices - second).currentRoute(second)).isNull()
-        assertThat(builtInAudioToggleTarget(devices, second)).isNull()
     }
 
     @Test
@@ -28,7 +27,6 @@ class PhoneCallAudioRoutesTest {
         val headset = CallAudioDevice(3, CallAudioDeviceType.BLUETOOTH, null)
         val devices = listOf(headset, SPEAKER)
         assertThat(devices.currentRoute(null)).isNull()
-        assertThat(builtInAudioToggleTarget(devices, null)).isNull()
         assertThat(listOf(headset, headset).currentRoute(headset)).isNull()
     }
 
@@ -43,27 +41,18 @@ class PhoneCallAudioRoutesTest {
     }
 
     @Test
-    fun `tap toggles both ways if only the built-in routes are available`() {
+    fun `both built-in routes retain the confirmed selection`() {
         val devices = listOf(EARPIECE, SPEAKER)
-        assertThat(builtInAudioToggleTarget(devices, EARPIECE)).isEqualTo(SPEAKER)
-        assertThat(builtInAudioToggleTarget(devices, SPEAKER)).isEqualTo(EARPIECE)
-    }
-
-    @Test
-    fun `any external audio device requires choosing a route`() {
-        listOf(CallAudioDeviceType.BLUETOOTH, CallAudioDeviceType.USB_HEADSET, CallAudioDeviceType.WIRED_HEADSET).forEach { type ->
-            val headset = CallAudioDevice(3, type, "Headset")
-            assertThat(builtInAudioToggleTarget(listOf(EARPIECE, SPEAKER, headset), EARPIECE)).isNull()
-            assertThat(builtInAudioToggleTarget(listOf(SPEAKER, headset), SPEAKER)).isNull()
-        }
+        assertThat(devices.currentRoute(EARPIECE)).isEqualTo(EARPIECE)
+        assertThat(devices.currentRoute(SPEAKER)).isEqualTo(SPEAKER)
     }
 
     @Test
     fun `missing or stale routes do not guess an output`() {
         val devices = listOf(EARPIECE, SPEAKER)
-        assertThat(builtInAudioToggleTarget(emptyList(), EARPIECE)).isNull()
-        assertThat(builtInAudioToggleTarget(devices, null)).isNull()
-        assertThat(builtInAudioToggleTarget(devices, EARPIECE.copy(id = 9))).isNull()
+        assertThat(emptyList<CallAudioDevice>().currentRoute(EARPIECE)).isNull()
+        assertThat(devices.currentRoute(null)).isNull()
+        assertThat(devices.currentRoute(EARPIECE.copy(id = 9))).isNull()
     }
 
     private companion object {

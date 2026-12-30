@@ -157,10 +157,7 @@ internal fun NativePhoneCallScreen(
                         canSelectAudioOutput = audioDevices.isNotEmpty(),
                         onToggleMicrophone = onToggleMicrophone,
                         onEnableCamera = onEnableCamera,
-                        onSelectAudioOutput = {
-                            val alternate = builtInAudioToggleTarget(audioDevices, route)
-                            if (alternate != null) onSelectAudioDevice(alternate) else showAudioDevices = true
-                        },
+                        onSelectAudioOutput = { showAudioDevices = true },
                         onHangUp = onHangUp,
                     )
                 },
