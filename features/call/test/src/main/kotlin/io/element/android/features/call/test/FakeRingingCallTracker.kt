@@ -14,6 +14,8 @@ class FakeRingingCallTracker : RingingCallTracker {
     val joined = mutableListOf<CallData>()
     val ended = mutableListOf<CallData>()
 
+    override fun beginAttempt(callData: CallData) = callData
+
     override suspend fun onCallJoined(callData: CallData) {
         joined += callData
     }

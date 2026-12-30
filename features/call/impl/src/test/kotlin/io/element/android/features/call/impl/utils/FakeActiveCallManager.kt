@@ -20,7 +20,7 @@ class FakeActiveCallManager(
 ) : ActiveCallManager {
     override val activeCall = MutableStateFlow<ActiveCall?>(null)
 
-    override suspend fun registerIncomingCall(notificationData: CallNotificationData) = simulateLongTask {
+    override suspend fun registerIncomingCall(notificationData: CallNotificationData, restoringAnswer: Boolean) = simulateLongTask {
         registerIncomingCallResult(notificationData)
     }
 

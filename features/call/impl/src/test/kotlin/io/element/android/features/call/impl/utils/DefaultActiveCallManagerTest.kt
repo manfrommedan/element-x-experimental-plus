@@ -433,6 +433,23 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
     }
 
     @Test
+    fun `late native callbacks cannot replace a restored ring or end its call`() = runTest {
+        val manager = createActiveCallManager()
+        val ring = aCallNotificationData()
+        val previous = manager.beginAttempt(ring.toCallData().copy(notifyEventId = null))
+        manager.registerIncomingCall(ring, restoringAnswer = true)
+        manager.onCallJoined(previous)
+        manager.onCallEnded(previous)
+        assertThat(manager.activeCall.value?.ringingNotification()).isEqualTo(ring)
+        val attempt = manager.beginAttempt(previous.copy())
+        manager.onCallJoined(attempt)
+        manager.onCallEnded(attempt.copy())
+        assertThat(manager.activeCall.value?.callState).isEqualTo(CallState.InCall)
+        manager.onCallEnded(attempt)
+        assertThat(manager.activeCall.value).isNull()
+    }
+
+    @Test
     fun `old ring actions cannot change a newer call in the same room`() = runTest {
         val notificationManager = mockk<NotificationManagerCompat>(relaxed = true)
         val manager = createActiveCallManager(notificationManagerCompat = notificationManager)

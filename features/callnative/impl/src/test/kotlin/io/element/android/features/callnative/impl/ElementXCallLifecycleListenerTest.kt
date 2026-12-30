@@ -57,11 +57,48 @@ class ElementXCallLifecycleListenerTest {
         val ringingCallTracker = FakeRingingCallTracker()
         val listener = createListener(ringingCallTracker = ringingCallTracker)
 
+        listener.onCallStarted(A_CALL)
         listener.onCallJoined(A_CALL)
         runCurrent()
 
         assertThat(ringingCallTracker.joined.map { it.roomId }).containsExactly(A_ROOM_ID)
         assertThat(ringingCallTracker.ended).isEmpty()
+    }
+
+    @Test
+    fun `late callbacks from an equal request do not touch the new call`() = runTest {
+        val tracker = FakeRingingCallTracker()
+        val foreground = FakeAppForegroundStateService()
+        val listener = createListener(ringingCallTracker = tracker, appForegroundStateService = foreground)
+        listener.onCallStarted(A_CALL)
+        listener.onCallEnded(A_CALL, ElementCallEndReason.LEFT)
+        val next = A_CALL.copy()
+        listener.onCallStarted(next)
+        listener.onCallJoined(A_CALL)
+        listener.onCallEnded(A_CALL, ElementCallEndReason.LEFT)
+        runCurrent()
+        assertThat(tracker.joined).isEmpty()
+        assertThat(tracker.ended).hasSize(1)
+        assertThat(foreground.isInCall.value).isTrue()
+        listener.onCallJoined(next)
+        listener.onCallEnded(next, ElementCallEndReason.LEFT)
+        runCurrent()
+        assertThat(tracker.joined.single()).isSameInstanceAs(tracker.ended.last())
+    }
+
+    @Test
+    fun `same room redial gets a distinct attempt and preserves callback order`() = runTest {
+        val tracker = FakeRingingCallTracker()
+        val listener = createListener(ringingCallTracker = tracker)
+        repeat(2) {
+            listener.onCallStarted(A_CALL)
+            listener.onCallJoined(A_CALL)
+            listener.onCallEnded(A_CALL, ElementCallEndReason.LEFT)
+        }
+        runCurrent()
+        assertThat(tracker.joined).hasSize(2)
+        assertThat(tracker.joined[0]).isNotSameInstanceAs(tracker.joined[1])
+        tracker.joined.forEachIndexed { index, attempt -> assertThat(tracker.ended[index]).isSameInstanceAs(attempt) }
     }
 
     @Test

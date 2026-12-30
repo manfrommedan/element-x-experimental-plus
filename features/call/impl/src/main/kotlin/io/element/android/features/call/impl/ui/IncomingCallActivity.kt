@@ -27,6 +27,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import dev.zacsweers.metro.Inject
 import io.element.android.compound.colors.SemanticColorsLightDark
 import io.element.android.features.call.api.ElementCallEntryPoint
@@ -54,8 +55,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import kotlin.coroutines.resume
 
 /**
  * Activity that's displayed as a full screen intent when an incoming call is received.
@@ -87,10 +90,6 @@ class IncomingCallActivity : AppCompatActivity() {
     private var displayedRing: CallNotificationData? = null
     private var didAnswer = false
 
-    // When the AnswerCallOnLockScreen flag is on, answering does not dismiss the keyguard,
-    // so the call opens over the lock screen without forcing an unlock.
-    private var answerWithoutUnlocking = true
-
     @Inject
     lateinit var elementCallEntryPoint: ElementCallEntryPoint
 
@@ -117,11 +116,6 @@ class IncomingCallActivity : AppCompatActivity() {
 
         bindings<CallBindings>().inject(this)
 
-        featureFlagService.callCustomizationFlow(FeatureFlags.AnswerCallOnLockScreen)
-            // Upstream never asks Android to dismiss the keyguard.
-            .onEach { answerWithoutUnlocking = it != CallCustomization.Disabled }
-            .launchIn(lifecycleScope)
-
         // Set flags so it can be displayed in the lock screen
         @Suppress("DEPRECATION")
         window.addFlags(
@@ -132,7 +126,10 @@ class IncomingCallActivity : AppCompatActivity() {
         )
 
         if (answerImmediatelyIfAsked(intent)) return
-        val notificationData = intent?.ringingNotification()
+        showRing(intent?.ringingNotification())
+    }
+
+    private fun showRing(notificationData: CallNotificationData?) {
         if (notificationData != null && activeCallManager.canAnswerIncomingCall(notificationData, allowUntracked = false)) {
             displayedRing = notificationData
             if (intent?.getBooleanExtra(EXTRA_PLAY_RINGTONE, false) == true) startRingtone(notificationData)
@@ -196,21 +193,13 @@ class IncomingCallActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Answers and finishes when the intent is the notification's Answer action, and reports whether
-     * it did.
-     *
-     * Answering goes through this activity rather than straight to a call screen so that it goes
-     * through `ElementCallEntryPoint`, which is what decides between the WebView and the native
-     * stack. The notification action used to name `ElementCallActivity` outright, so answering from
-     * the notification always opened the WebView however the flag was set.
-     */
+    /** Keep this Activity alive until the notification answer has passed the lock-screen policy. */
     private fun answerImmediatelyIfAsked(intent: Intent?): Boolean {
         if (intent == null || !intent.getBooleanExtra(EXTRA_ANSWER_IMMEDIATELY, false)) return false
         val notificationData = intent.ringingNotification() ?: return false
-        val displayed = displayedRing?.matchesRing(notificationData) == true
-        val answering = answerCall(notificationData, allowUntracked = displayedRing == null)
-        if (displayedRing == null || (answering && !displayed)) finish()
+        if (didAnswer) return true
+        val allowUntracked = displayedRing == null && activeCallManager.activeCall.value == null
+        if (!answerCall(notificationData, allowUntracked = allowUntracked) && displayedRing == null) finish()
         return true
     }
 
@@ -222,33 +211,70 @@ class IncomingCallActivity : AppCompatActivity() {
         if (didAnswer || !activeCallManager.canAnswerIncomingCall(notificationData, allowUntracked)) return false
         didAnswer = true
         stopRingtone()
-        if (!answerWithoutUnlocking && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Dismiss the keyguard so the call screen is reachable when answering from the
-            // lock screen. With AnswerCallOnLockScreen we skip this and let the call open
-            // over the lock screen (ElementCallActivity is shown-when-locked).
-            // requestDismissKeyguard needs API 26; below that the window flags set in
-            // onCreate are what get us past the keyguard.
-            getSystemService<KeyguardManager>()?.requestDismissKeyguard(this, null)
-        }
-        if (displayedRing?.matchesRing(notificationData) == true) {
-            val manager = activeCallManager
-            val stillRinging = { manager.canAnswerIncomingCall(notificationData, allowUntracked = false) }
-            appCoroutineScope.launch(Dispatchers.Main.immediate) {
-                val opened = runCatchingExceptions {
-                    elementCallEntryPoint.answerIncoming(notificationData.toCallData().copy(startVideoMuted = startVideoMuted), stillRinging)
-                }.getOrDefault(false)
-                if (isDestroyed || isFinishing || displayedRing?.matchesRing(notificationData) != true) return@launch
-                if (opened) {
-                    finish()
-                } else if (stillRinging()) {
-                    didAnswer = false
-                    if (intent?.getBooleanExtra(EXTRA_PLAY_RINGTONE, false) == true) startRingtone(notificationData)
-                }
+        lifecycleScope.launch {
+            val stillRinging = { activeCallManager.canAnswerIncomingCall(notificationData, allowUntracked) }
+            val allowed = runCatchingExceptions {
+                val keyguard = getSystemService<KeyguardManager>()
+                keyguard?.isKeyguardLocked != true || featureFlagService.allowLockedAnswer(stillRinging) { awaitUnlock(keyguard) }
+            }.getOrDefault(false)
+            if (isFinishing || isDestroyed) return@launch
+            if (!stillRinging()) {
+                if (displayedRing == null) finish()
+                return@launch
             }
-        } else if (!startVideoMuted) {
-            elementCallEntryPoint.startCall(notificationData.toCallData())
+            if (!allowed) {
+                if (displayedRing?.matchesRing(notificationData) == true) restoreRing(notificationData) else finish()
+                return@launch
+            }
+            // Restore the timeout and event identity before the native engine marks us in-call.
+            if (allowUntracked) activeCallManager.registerIncomingCall(notificationData, restoringAnswer = true)
+            openCall(notificationData, startVideoMuted)
         }
         return true
+    }
+
+    private suspend fun awaitUnlock(keyguard: KeyguardManager): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return !keyguard.isKeyguardLocked
+        if (!lifecycle.withResumed { keyguard.isKeyguardLocked }) return true
+        return suspendCancellableCoroutine { continuation ->
+            keyguard.requestDismissKeyguard(
+                this,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() = continuation.resume(true)
+                    override fun onDismissCancelled() = continuation.resume(false)
+                    override fun onDismissError() = continuation.resume(false)
+                },
+            )
+        }
+    }
+
+    private fun openCall(notificationData: CallNotificationData, startVideoMuted: Boolean) {
+        val manager = activeCallManager
+        val stillRinging = { manager.canAnswerIncomingCall(notificationData, allowUntracked = false) }
+        appCoroutineScope.launch(Dispatchers.Main.immediate) {
+            val opened = runCatchingExceptions {
+                stillRinging() && elementCallEntryPoint.answerIncoming(notificationData.toCallData().copy(startVideoMuted = startVideoMuted), stillRinging)
+            }.getOrDefault(false)
+            if (isDestroyed || isFinishing) return@launch
+            when {
+                opened || !stillRinging() -> finish()
+                displayedRing?.matchesRing(notificationData) == true -> restoreRing(notificationData)
+                else -> {
+                    didAnswer = false
+                    // Recreating the retry screen must not replay the notification's Answer.
+                    setIntent(Intent(intent).apply {
+                        putExtra(EXTRA_NOTIFICATION_DATA, notificationData)
+                        removeExtra(EXTRA_ANSWER_IMMEDIATELY)
+                    })
+                    showRing(notificationData)
+                }
+            }
+        }
+    }
+
+    private fun restoreRing(notificationData: CallNotificationData) {
+        didAnswer = false
+        if (intent?.getBooleanExtra(EXTRA_PLAY_RINGTONE, false) == true) startRingtone(notificationData)
     }
 
     private fun onCancel(notificationData: CallNotificationData) {
@@ -316,4 +342,11 @@ class IncomingCallActivity : AppCompatActivity() {
         ringtoneJob?.cancel()
         ringtoneJob = null
     }
+}
+
+internal suspend fun FeatureFlagService.allowLockedAnswer(stillRinging: () -> Boolean, requestUnlock: suspend () -> Boolean): Boolean {
+    // Notification actions can arrive in onCreate before the preferences have emitted.
+    val policy = callCustomizationFlow(FeatureFlags.AnswerCallOnLockScreen).first()
+    if (!stillRinging()) return false
+    return policy != CallCustomization.Disabled || (requestUnlock() && stillRinging())
 }

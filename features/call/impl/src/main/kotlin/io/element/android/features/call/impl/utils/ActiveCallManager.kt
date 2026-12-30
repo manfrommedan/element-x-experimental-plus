@@ -76,7 +76,7 @@ interface ActiveCallManager {
      * Registers an incoming call if there isn't an existing active call and posts a [CallState.Ringing] notification.
      * @param notificationData The data for the incoming call notification.
      */
-    suspend fun registerIncomingCall(notificationData: CallNotificationData)
+    suspend fun registerIncomingCall(notificationData: CallNotificationData, restoringAnswer: Boolean = false)
 
     /**
      * An action may be received after the app process was killed, but only a current ring may be
@@ -121,14 +121,24 @@ class DefaultActiveCallManager(
     private val systemClock: SystemClock,
     private val featureFlagService: FeatureFlagService,
 ) : ActiveCallManager, RingingCallTracker {
-    /**
-     * The two [RingingCallTracker] entry points are the existing methods under the names a caller
-     * outside this module can reach. Deliberately not new behaviour: answering has always had to do
-     * exactly this, and the native path simply could not say so from another module.
-     */
-    override suspend fun onCallJoined(callData: CallData) = joinedCall(callData)
+    override fun beginAttempt(callData: CallData): CallData {
+        val ring = activeCall.value?.ringingNotification() ?: return callData
+        if (ring.sessionId != callData.sessionId || ring.roomId != callData.roomId || ring.audioOnly != callData.isAudioCall) return callData
+        return callData.copy(notifyEventId = ring.eventId.value)
+    }
 
-    override suspend fun onCallEnded(callData: CallData) = hangUpCall(callData)
+    override suspend fun onCallJoined(callData: CallData) = mutex.withLock {
+        val current = activeCall.value
+        if (current != null && !current.belongsTo(callData)) return@withLock
+        markJoined(callData)
+    }
+
+    override suspend fun onCallEnded(callData: CallData) = hangUpCall(callData, null, false, nativeAttempt = true)
+
+    private fun ActiveCall.belongsTo(attempt: CallData): Boolean {
+        val ring = ringingNotification() ?: return callData === attempt
+        return ring.sessionId == attempt.sessionId && ring.roomId == attempt.roomId && ring.eventId.value == attempt.notifyEventId
+    }
 
     private val tag = "ActiveCallManager"
     private var timedOutCallJob: Job? = null
@@ -147,7 +157,7 @@ class DefaultActiveCallManager(
         observeCurrentCall()
     }
 
-    override suspend fun registerIncomingCall(notificationData: CallNotificationData) {
+    override suspend fun registerIncomingCall(notificationData: CallNotificationData, restoringAnswer: Boolean) {
         mutex.withLock {
             val ringDuration =
                 min(
@@ -179,8 +189,10 @@ class DefaultActiveCallManager(
 
             timedOutCallJob = coroutineScope.launch {
                 // The ring lifetime must not depend on loading a profile or building its notification.
-                launch {
+                launch prepare@{
                     setUpCoil(notificationData.sessionId)
+                    // The existing notification launched the answer. Do not ring a second time.
+                    if (restoringAnswer) return@prepare
                     val phoneStyleIncoming = featureFlagService.callCustomizationEnabledFlow(FeatureFlags.PhoneIncomingCall).first()
                     if (phoneStyleIncoming && appForegroundStateService.isInForeground.value && isScreenOnAndUnlocked()) {
                         mutex.withLock {
@@ -233,10 +245,18 @@ class DefaultActiveCallManager(
         callData: CallData,
         notificationData: CallNotificationData?,
         allowUntrackedNotification: Boolean,
+    ) = hangUpCall(callData, notificationData, allowUntrackedNotification, nativeAttempt = false)
+
+    private suspend fun hangUpCall(
+        callData: CallData,
+        notificationData: CallNotificationData?,
+        allowUntrackedNotification: Boolean,
+        nativeAttempt: Boolean,
     ) {
         val ringing = mutex.withLock {
             if (notificationData != null && notificationData.expirationTimestamp <= systemClock.epochMillis()) return
             val current = activeCall.value
+            if (nativeAttempt && current?.belongsTo(callData) != true) return
             if (current == null && (!allowUntrackedNotification || notificationData == null)) return
             val currentData = current?.callData ?: callData
             val currentRing = if (current == null) notificationData else current.ringingNotification()
@@ -265,6 +285,10 @@ class DefaultActiveCallManager(
     }
 
     override suspend fun joinedCall(callData: CallData) = mutex.withLock {
+        markJoined(callData)
+    }
+
+    private fun markJoined(callData: CallData) {
         clearRingingUi()
 
         activeCall.value = ActiveCall(

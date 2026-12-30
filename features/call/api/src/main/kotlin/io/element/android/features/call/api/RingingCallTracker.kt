@@ -17,6 +17,9 @@ package io.element.android.features.call.api
  * that anyone answering a call needs.
  */
 interface RingingCallTracker {
+    /** Capture the current ring before dispatching callbacks. Reuse this instance for join and end. */
+    fun beginAttempt(callData: CallData): CallData
+
     /**
      * The user is now in the call: stop ringing, take down the incoming-call UI, and cancel the
      * timeout that would otherwise post a missed call.
