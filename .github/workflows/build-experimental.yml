@@ -143,7 +143,18 @@ jobs:
           done
           ls -1 dist
 
+      - name: Upload branch APKs
+        if: github.ref != 'refs/heads/experiments'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: fdroid-plus-${{ steps.meta.outputs.short_sha }}
+          path: dist/element-x-plus-fdroid-${{ steps.meta.outputs.version }}-*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
       - name: Prune older experimental releases
+        if: github.ref == 'refs/heads/experiments'
         # Keep at most two historical releases alongside the build we're
         # about to publish, total = 3, the new one plus the two most
         # recent previous builds as a rollback safety net. Older
@@ -181,6 +192,7 @@ jobs:
             done
 
       - name: Prune older workflow runs
+        if: github.ref == 'refs/heads/experiments'
         # Mirror the release-prune policy on the Actions tab: keep the
         # KEEP_PREVIOUS most recent completed runs plus the currently-running
         # execution (= KEEP_PREVIOUS + 1 total). Runs as a late step so the
@@ -213,6 +225,7 @@ jobs:
             done
 
       - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/experiments'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: experimental-${{ steps.meta.outputs.short_sha }}
