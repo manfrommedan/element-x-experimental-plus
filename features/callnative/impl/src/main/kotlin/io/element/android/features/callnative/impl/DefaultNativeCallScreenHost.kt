@@ -12,6 +12,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -34,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
+import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.impl.ElementCallPictureInPicture
@@ -98,6 +100,17 @@ class DefaultNativeCallScreenHost(
                 val inPictureInPicture by controller.isInPictureInPicture.collectAsState()
                 val pictureInPictureEntry by controller.pictureInPictureEntry.collectAsState()
                 val call = snapshot
+                val connection = call?.connection
+                if (connection is ElementCallConnection.Calling ||
+                    connection == ElementCallConnection.ConnectingMedia ||
+                    connection == ElementCallConnection.Connected
+                ) {
+                    DisposableEffect(activity) {
+                        val previous = activity.volumeControlStream
+                        activity.volumeControlStream = AudioManager.STREAM_VOICE_CALL
+                        onDispose { activity.volumeControlStream = previous }
+                    }
+                }
                 val phoneState = call?.toNativePhoneCallState()
                 if (call == null || phoneState == null || inPictureInPicture) {
                     NativeFaceLightLayer(
