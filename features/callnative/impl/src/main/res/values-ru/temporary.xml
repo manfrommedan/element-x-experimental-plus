@@ -20,7 +20,7 @@
     <string name="screen_native_phone_call_microphone_android">"Микрофон"</string>
     <string name="screen_native_phone_call_hang_up_android">"Завершить"</string>
     <string name="a11y_native_phone_call_audio_output_android">"Устройство вывода звука"</string>
-    <string name="screen_native_phone_call_earpiece_android">"Трубка"</string>
+    <string name="screen_native_phone_call_earpiece_android">"Разговорный динамик"</string>
     <string name="screen_native_phone_call_speaker_android">"Громкая связь"</string>
     <string name="screen_native_phone_call_bluetooth_android">"Bluetooth"</string>
     <string name="screen_native_phone_call_headset_android">"Гарнитура"</string>

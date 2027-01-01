@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -75,6 +76,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
+import io.element.android.call.ui.theme.ElementCallTheme
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.callnative.impl.PhoneAudioDevicePicker
@@ -112,6 +114,7 @@ internal fun NativePhoneCallScreen(
 ) {
     var showAudioDevices by rememberSaveable { mutableStateOf(false) }
     val route = audioDevices.currentRoute(selectedAudioDevice)
+    val routeLabel = route?.outputLabel()
     LaunchedEffect(audioDevices.isEmpty()) {
         if (audioDevices.isEmpty()) showAudioDevices = false
     }
@@ -137,7 +140,7 @@ internal fun NativePhoneCallScreen(
             PhoneCallLayout(
                 isLandscape = maxWidth > maxHeight && maxWidth >= 540.dp,
                 viewportHeight = if (constraints.hasBoundedHeight) maxHeight else 0.dp,
-                audioOutput = route,
+                audioOutput = routeLabel,
                 avatar = { avatarSize -> PhoneCallAvatar(state, accent, avatarSize) },
                 details = {
                     PhoneCallDetails(state, accent, showStats, onToggleStats)
@@ -154,6 +157,7 @@ internal fun NativePhoneCallScreen(
                         isMicrophoneMuted = isMicrophoneMuted,
                         canEnableCamera = state.status == NativePhoneCallStatus.Connected,
                         audioOutput = route,
+                        outputLabel = routeLabel,
                         canSelectAudioOutput = audioDevices.isNotEmpty(),
                         onToggleMicrophone = onToggleMicrophone,
                         onEnableCamera = onEnableCamera,
@@ -183,7 +187,7 @@ internal fun NativePhoneCallScreen(
 private fun PhoneCallLayout(
     isLandscape: Boolean,
     viewportHeight: Dp,
-    audioOutput: CallAudioDevice?,
+    audioOutput: String?,
     avatar: @Composable (Dp) -> Unit,
     details: @Composable () -> Unit,
     controls: @Composable () -> Unit,
@@ -207,16 +211,29 @@ private fun PhoneCallLayout(
                 label = stringResource(CommonStrings.action_minimize),
                 onClick = onMinimize,
             )
-            val output = audioOutput?.takeUnless { it.type.isBuiltIn }?.productName?.takeIf(String::isNotBlank)
-            Text(
-                text = output ?: stringResource(CommonStrings.common_voice_call),
+            Row(
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                    .then(if (output != null) Modifier.clickable(onClick = onPickAudio).padding(vertical = 14.dp) else Modifier),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = ElementTheme.colors.textSecondary,
-                textAlign = TextAlign.Center,
-            )
+                    .clickable(enabled = canPickAudio, onClick = onPickAudio)
+                    .heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = audioOutput ?: stringResource(CommonStrings.common_voice_call),
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = ElementTheme.colors.textSecondary,
+                )
+                if (canPickAudio) {
+                    Icon(
+                        imageVector = CompoundIcons.ChevronDown(),
+                        contentDescription = null,
+                        tint = ElementTheme.colors.iconSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
             Box {
                 var expanded by rememberSaveable { mutableStateOf(false) }
                 PhoneCallButton(
@@ -286,23 +303,30 @@ private fun PhoneCallLayout(
 }
 
 @Composable
+private fun CallAudioDevice.outputLabel(): String {
+    if (!type.isBuiltIn && !productName.isNullOrBlank()) return productName.orEmpty()
+    return stringResource(
+        when (type) {
+            CallAudioDeviceType.EARPIECE -> R.string.screen_native_phone_call_earpiece_android
+            CallAudioDeviceType.SPEAKER -> R.string.screen_native_phone_call_speaker_android
+            CallAudioDeviceType.BLUETOOTH -> R.string.screen_native_phone_call_bluetooth_android
+            else -> R.string.screen_native_phone_call_headset_android
+        }
+    )
+}
+
+@Composable
 private fun PhoneCallDock(
     isMicrophoneMuted: Boolean,
     canEnableCamera: Boolean,
     audioOutput: CallAudioDevice?,
+    outputLabel: String?,
     canSelectAudioOutput: Boolean,
     onToggleMicrophone: () -> Unit,
     onEnableCamera: () -> Unit,
     onSelectAudioOutput: () -> Unit,
     onHangUp: () -> Unit,
 ) {
-    val routeLabel = when (audioOutput?.type) {
-        null -> stringResource(R.string.screen_native_phone_call_audio_android)
-        CallAudioDeviceType.EARPIECE -> stringResource(R.string.screen_native_phone_call_earpiece_android)
-        CallAudioDeviceType.SPEAKER -> stringResource(R.string.screen_native_phone_call_speaker_android)
-        CallAudioDeviceType.BLUETOOTH -> stringResource(R.string.screen_native_phone_call_bluetooth_android)
-        else -> stringResource(R.string.screen_native_phone_call_headset_android)
-    }
     FlowRow(
         modifier = Modifier.background(ElementTheme.colors.bgSubtlePrimary, RoundedCornerShape(32.dp)).padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -312,11 +336,12 @@ private fun PhoneCallDock(
             icon = when (audioOutput?.type) {
                 null, CallAudioDeviceType.EARPIECE -> CompoundIcons.VoiceCall()
                 CallAudioDeviceType.SPEAKER -> CompoundIcons.VolumeOn()
+                CallAudioDeviceType.BLUETOOTH -> ElementCallTheme.icons.bluetooth
                 else -> CompoundIcons.HeadphonesSolid()
             },
             label = stringResource(R.string.a11y_native_phone_call_audio_output_android),
-            caption = routeLabel,
-            currentValue = audioOutput?.takeUnless { it.type.isBuiltIn }?.productName?.takeIf(String::isNotBlank) ?: routeLabel,
+            caption = stringResource(R.string.screen_native_phone_call_audio_android),
+            currentValue = outputLabel,
             isSelected = audioOutput != null && audioOutput.type != CallAudioDeviceType.EARPIECE,
             enabled = canSelectAudioOutput,
             onClick = onSelectAudioOutput,
