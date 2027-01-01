@@ -511,11 +511,15 @@ private fun PhoneCallDetails(state: NativePhoneCallState, accent: Color, showSta
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(Modifier.size(6.dp).background(accent, RoundedCornerShape(percent = 50)))
-                PhoneCallStatusLabel(stringResource(label))
+                val status = stringResource(label)
+                val timerOnly = phase == NativePhoneCallStatus.Connected && connectedAt != null
+                if (!timerOnly) PhoneCallStatusLabel(status)
                 if (connectedAt != null) {
                     Text(
                         text = rememberElapsedCallTime(connectedAt),
-                        color = ElementTheme.colors.textSecondary,
+                        modifier = if (timerOnly) Modifier.semantics { stateDescription = status } else Modifier,
+                        style = ElementTheme.typography.fontBodyMdMedium,
+                        color = if (timerOnly) ElementTheme.colors.textPrimary else ElementTheme.colors.textSecondary,
                         textAlign = TextAlign.Center,
                     )
                 }
