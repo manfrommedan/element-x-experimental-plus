@@ -123,8 +123,9 @@ class DefaultNativeCallScreenHost(
                     val attemptId = call.nativeAttemptId
                     var showStats by rememberSaveable(attemptId) { mutableStateOf(false) }
                     val lifecycle by activity.lifecycle.currentStateFlow.collectAsState()
-                    val statsVisible = showStats && call.isMaximized && lifecycle.isAtLeast(Lifecycle.State.STARTED)
-                    val statsPeer = phoneState.peerTileId.takeIf { statsVisible }
+                    val started = lifecycle.isAtLeast(Lifecycle.State.STARTED)
+                    val statsVisible = showStats && call.isMaximized && started
+                    val statsPeer = phoneState.receptionPeer(call.isMaximized, started)
                     var interval by remember(attemptId, statsPeer) { mutableStateOf(PhoneAudioInterval(null, null)) }
                     LaunchedEffect(attemptId, statsPeer, phoneState.audioStats) {
                         if (statsPeer != null) interval = interval.update(phoneState.audioStats)
@@ -133,17 +134,22 @@ class DefaultNativeCallScreenHost(
                         controller.setDetailWindow(MatrixRtcDetailWindow(ranks = 0..1))
                     }
                     LaunchedEffect(controller, attemptId, statsPeer) {
-                        // Only request counters while the details are visible. Never attach a video collector.
+                        // The status pill also consumes these counters. No video collector is attached.
                         controller.setComposedTiles(setOfNotNull(statsPeer))
                     }
                     val minimize = { whenUnlocked(activity) { controller.setMaximized(false) } }
                     var cameraRequestedFor by rememberSaveable { mutableStateOf<String?>(null) }
+                    LaunchedEffect(call.isMaximized, pictureInPictureEntry) {
+                        if (!call.isMaximized || pictureInPictureEntry != null) cameraRequestedFor = null
+                    }
                     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                         val requestedFor = cameraRequestedFor
                         cameraRequestedFor = null
                         val current = controller.state.value
                         if (!activity.isFinishing && !activity.isDestroyed && current != null && requestedFor != null &&
-                            current.nativeAttemptId == requestedFor && current.isMaximized && !current.isCameraEnabled
+                            current.nativeAttemptId == requestedFor && current.isMaximized && !current.isCameraEnabled &&
+                            current.connection == ElementCallConnection.Connected && !controller.isInPictureInPicture.value &&
+                            controller.pictureInPictureEntry.value == null
                         ) {
                             if (granted) controller.enablePhoneCamera() else controller.setCameraPermissionGranted(false)
                         }
@@ -152,7 +158,8 @@ class DefaultNativeCallScreenHost(
                     fun requestCamera() {
                         val current = controller.state.value ?: return
                         if (current.nativeAttemptId != attemptId || !current.isMaximized || current.isCameraEnabled ||
-                            current.connection != ElementCallConnection.Connected || cameraRequestedFor != null
+                            current.connection != ElementCallConnection.Connected || cameraRequestedFor != null ||
+                            controller.isInPictureInPicture.value || controller.pictureInPictureEntry.value != null
                         ) {
                             return
                         }
@@ -182,7 +189,7 @@ class DefaultNativeCallScreenHost(
                             state = phoneState.copy(
                                 audioStats = interval.sample,
                                 lossPercent = interval.lossPercent,
-                                peerAudioLevel = if (call.isMaximized && lifecycle.isAtLeast(Lifecycle.State.STARTED)) phoneState.peerAudioLevel else 0f,
+                                peerAudioLevel = if (statsPeer != null) phoneState.peerAudioLevel else 0f,
                             ),
                             showStats = statsVisible,
                             onToggleStats = { showStats = !showStats },

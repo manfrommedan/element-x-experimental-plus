@@ -16,6 +16,7 @@
     <string name="screen_native_phone_call_waiting_audio_android">"Ждём звук…"</string>
     <string name="screen_native_phone_call_peer_muted_android">"Микрофон собеседника выключен"</string>
     <string name="screen_native_phone_call_audio_stalled_android">"Звук не поступает"</string>
+    <string name="screen_native_phone_call_mic_failed_android">"Микрофон недоступен. Подключитесь к звонку заново."</string>
     <string name="screen_native_phone_call_reconnecting_android">"Переподключение…"</string>
     <string name="screen_native_phone_call_connected_android">"Соединено"</string>
     <string name="screen_native_phone_call_audio_android">"Звук"</string>

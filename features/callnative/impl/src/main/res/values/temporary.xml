@@ -16,6 +16,7 @@
     <string name="screen_native_phone_call_waiting_audio_android">"Waiting for audio…"</string>
     <string name="screen_native_phone_call_peer_muted_android">"Their microphone is off"</string>
     <string name="screen_native_phone_call_audio_stalled_android">"No incoming audio"</string>
+    <string name="screen_native_phone_call_mic_failed_android">"Microphone unavailable. Rejoin to try again."</string>
     <string name="screen_native_phone_call_reconnecting_android">"Reconnecting…"</string>
     <string name="screen_native_phone_call_connected_android">"Connected"</string>
     <string name="screen_native_phone_call_audio_android">"Audio"</string>

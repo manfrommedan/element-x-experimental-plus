@@ -18,6 +18,7 @@ import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.features.callnative.impl.audioStalled
+import io.element.android.features.callnative.impl.phoneMicrophoneFailed
 import io.element.android.features.callnative.impl.voiceRequested
 import kotlin.math.roundToInt
 
@@ -33,7 +34,11 @@ internal data class NativePhoneCallState(
     val isServerUnreachable: Boolean,
     val lossPercent: Double?,
     val reception: PhoneReception = PhoneReception.Waiting,
-)
+    val microphoneFailed: Boolean = false,
+) {
+    /** The main status needs the peer even when the statistics panel is closed. */
+    fun receptionPeer(isMaximized: Boolean, isStarted: Boolean): MatrixRtcTileId? = peerTileId.takeIf { isMaximized && isStarted }
+}
 
 internal enum class PhoneReception { Waiting, Receiving, Muted, Stalled }
 
@@ -132,6 +137,7 @@ internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState?
         peerTileId = audiblePeer,
         audioStats = stats?.phoneAudioStats(),
         reception = reception,
+        microphoneFailed = phoneMicrophoneFailed,
         isServerUnreachable = status == NativePhoneCallStatus.Connected && interruptions.any { it is ElementCallInterruption.OwnServer },
     )
 }

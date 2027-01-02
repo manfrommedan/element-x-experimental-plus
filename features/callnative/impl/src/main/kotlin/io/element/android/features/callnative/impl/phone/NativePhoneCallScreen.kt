@@ -150,6 +150,13 @@ internal fun NativePhoneCallScreen(
                 avatar = { avatarSize -> PhoneCallAvatar(state, accent, avatarSize) },
                 details = {
                     PhoneCallDetails(state, accent, showStats, onToggleStats)
+                    if (state.microphoneFailed) {
+                        Text(
+                            text = stringResource(R.string.screen_native_phone_call_mic_failed_android),
+                            color = ElementTheme.colors.iconWarningPrimary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                     if (isCameraPermissionRefused) {
                         Text(
                             text = stringResource(R.string.screen_native_phone_call_camera_permission_android),
@@ -162,6 +169,7 @@ internal fun NativePhoneCallScreen(
                     PhoneCallDock(
                         isMicrophoneMuted = isMicrophoneMuted,
                         canEnableCamera = state.status == NativePhoneCallStatus.Connected,
+                        microphoneAvailable = !state.microphoneFailed,
                         audioOutput = route,
                         outputLabel = routeLabel,
                         canSelectAudioOutput = audioDevices.isNotEmpty(),
@@ -324,6 +332,7 @@ private fun CallAudioDevice.outputLabel(): String {
 @Composable
 private fun PhoneCallDock(
     isMicrophoneMuted: Boolean,
+    microphoneAvailable: Boolean,
     canEnableCamera: Boolean,
     audioOutput: CallAudioDevice?,
     outputLabel: String?,
@@ -368,6 +377,7 @@ private fun PhoneCallDock(
             icon = if (isMicrophoneMuted) CompoundIcons.MicOff() else CompoundIcons.MicOn(),
             label = stringResource(if (isMicrophoneMuted) CommonStrings.common_unmute else CommonStrings.common_mute),
             caption = stringResource(R.string.screen_native_phone_call_microphone_android),
+            enabled = microphoneAvailable,
             onClick = onToggleMicrophone,
             isSelected = isMicrophoneMuted,
         )

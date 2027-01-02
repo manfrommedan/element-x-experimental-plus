@@ -27,6 +27,7 @@ import org.matrix.rtc.MatrixBackend
 internal const val SUPPORTS_CAMERA_OFF_ANSWER = false
 
 internal val MatrixRtcReceiveStats.audioStalled: Boolean get() = false
+internal val ElementCallSnapshot.phoneMicrophoneFailed: Boolean get() = false
 
 internal val ElementCallSnapshot.requiresCameraConsent: Boolean get() = false
 

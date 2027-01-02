@@ -71,6 +71,16 @@ class NativePhoneCallStateTest {
     }
 
     @Test
+    fun `voice status requests its first report before details open and stops in the background`() {
+        val peer = MatrixRtcTileRef(MatrixRtcTileId("peer", MatrixRtcTileKind.PERSON), PEER, isHero = false)
+        val state = requireNotNull(CALL.copy(roster = MatrixRtcTileRoster(listOf(peer), emptyMap())).toNativePhoneCallState())
+        assertThat(state.reception).isEqualTo(PhoneReception.Waiting)
+        assertThat(state.receptionPeer(isMaximized = true, isStarted = true)).isEqualTo(peer.id)
+        assertThat(state.receptionPeer(isMaximized = false, isStarted = true)).isNull()
+        assertThat(state.receptionPeer(isMaximized = true, isStarted = false)).isNull()
+    }
+
+    @Test
     fun `audio statistics show only remote microphone counters and clear on interruption`() {
         val peer = MatrixRtcTileRef(MatrixRtcTileId("peer", MatrixRtcTileKind.PERSON), PEER, isHero = false)
         val call = CALL.copy(

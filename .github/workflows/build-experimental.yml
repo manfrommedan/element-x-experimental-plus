@@ -53,7 +53,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: manfrommedan/element-android-call-experimental-plus
-          ref: 97006ca254c171de83d748b45bbcf907ec7b69a0
+          ref: 14bbc97924b144ddc450b73a01185dca8f1b13fe
           path: build/native-call
           persist-credentials: false
 

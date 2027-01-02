@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -125,7 +126,7 @@ internal fun IncomingCallScreen(
         }
         val privateAnswer = onAnswerWithoutCamera?.takeIf { phoneStyleIncomingCall && !notificationData.audioOnly }
         if (nativePlus && privateAnswer != null) {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (compact) 8.dp else 24.dp)) {
+            BoxWithConstraints(Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 8.dp, vertical = if (compact) 8.dp else 24.dp)) {
                 val stacked = maxWidth < 300.dp || LocalDensity.current.fontScale > 1.35f
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (stacked) {
@@ -150,8 +151,9 @@ internal fun IncomingCallScreen(
                                 onClick = { privateAnswer(notificationData) },
                                 icon = CompoundIcons.VoiceCallSolid(),
                                 title = stringResource(R.string.screen_incoming_call_no_camera_android),
-                                backgroundColor = ElementTheme.colors.bgAccentRest,
-                                borderColor = ElementTheme.colors.borderSuccessSubtle,
+                                backgroundColor = ElementTheme.colors.bgActionSecondaryRest,
+                                borderColor = ElementTheme.colors.textSecondary,
+                                iconColor = ElementTheme.colors.iconPrimary,
                                 contentDescription = stringResource(R.string.screen_incoming_call_answer_without_camera_android),
                                 modifier = action,
                             )
@@ -239,6 +241,7 @@ private fun ActionButton(
     contentDescription: String? = title,
     borderSize: Dp = 1.33.dp,
     modifier: Modifier = Modifier.width(120.dp),
+    iconColor: Color = ElementTheme.colors.iconOnSolidPrimary,
 ) {
     Column(
         modifier = modifier,
@@ -251,7 +254,7 @@ private fun ActionButton(
             onClick = onClick,
             colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = backgroundColor,
-                contentColor = ElementTheme.colors.iconOnSolidPrimary,
+                contentColor = iconColor,
             )
         ) {
             Icon(
