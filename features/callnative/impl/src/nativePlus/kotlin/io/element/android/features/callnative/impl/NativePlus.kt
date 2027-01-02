@@ -16,7 +16,9 @@ import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.ElementCallLifecycleListener
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.api.rtc.MatrixRtcReceiveStats
 import io.element.android.call.ui.AudioDevicePicker
+import io.element.android.call.ui.CameraConsentDialog
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.matrix.api.timeline.item.event.EventType
 import kotlinx.collections.immutable.ImmutableList
@@ -26,6 +28,13 @@ import org.matrix.rtc.MatrixBackend
 
 // One decision per attempt: changing Labs cannot remove an active background mid-call.
 internal const val SUPPORTS_CAMERA_OFF_ANSWER = true
+
+internal val MatrixRtcReceiveStats.audioStalled: Boolean get() = isStalled
+
+internal val ElementCallSnapshot.requiresCameraConsent: Boolean get() = callData.startVideoMuted
+
+@Composable
+internal fun PhoneCameraConsent(onDismiss: () -> Unit, onConfirm: () -> Unit) = CameraConsentDialog(onDismiss, onConfirm)
 
 @Composable
 internal fun PhoneAudioDevicePicker(

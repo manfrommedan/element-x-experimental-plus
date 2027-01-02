@@ -11,4 +11,6 @@
     <string name="screen_incoming_call_subtitle_video_android">"Incoming video call"</string>
     <!-- Secondary action on an incoming video call: answer with the camera off. -->
     <string name="screen_incoming_call_answer_without_camera_android">"Answer without camera"</string>
+    <string name="screen_incoming_call_no_camera_android">"Camera off"</string>
+    <string name="screen_incoming_call_with_camera_android">"With video"</string>
 </resources>

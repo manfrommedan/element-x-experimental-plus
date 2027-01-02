@@ -17,6 +17,7 @@ import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
+import io.element.android.features.callnative.impl.audioStalled
 import io.element.android.features.callnative.impl.voiceRequested
 import kotlin.math.roundToInt
 
@@ -31,7 +32,10 @@ internal data class NativePhoneCallState(
     val audioStats: PhoneAudioSample?,
     val isServerUnreachable: Boolean,
     val lossPercent: Double?,
+    val reception: PhoneReception = PhoneReception.Waiting,
 )
+
+internal enum class PhoneReception { Waiting, Receiving, Muted, Stalled }
 
 internal data class PhoneAudioInterval(val sample: PhoneAudioSample?, val lossPercent: Double?) {
     fun update(next: PhoneAudioSample?): PhoneAudioInterval {
@@ -110,6 +114,13 @@ internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState?
     val detail = remote?.let { roster.detail[it.id] }
     val canHearPeer = detail == null || (!detail.isMicrophoneMuted && detail.connection == MatrixRtcConnectionState.CONNECTED)
     val audiblePeer = remote?.id?.takeIf { status == NativePhoneCallStatus.Connected && canHearPeer }
+    val stats = audiblePeer?.let { receiveStats[MatrixRtcStreamRef(it.memberId, MatrixRtcStreamKind.MICROPHONE)] }
+    val reception = when {
+        detail?.connection == MatrixRtcConnectionState.CONNECTED && detail.isMicrophoneMuted -> PhoneReception.Muted
+        stats == null || stats.packetsReceived == 0L -> PhoneReception.Waiting
+        stats.audioStalled -> PhoneReception.Stalled
+        else -> PhoneReception.Receiving
+    }
     return NativePhoneCallState(
         lossPercent = null,
         peerId = peerId?.value,
@@ -119,7 +130,8 @@ internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState?
         connectedAtElapsedMs = connectedAtElapsedMs.takeIf { connection == ElementCallConnection.Connected },
         peerAudioLevel = audiblePeer?.let { audioLevels[it.memberId]?.level }?.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f,
         peerTileId = audiblePeer,
-        audioStats = audiblePeer?.let { receiveStats[MatrixRtcStreamRef(it.memberId, MatrixRtcStreamKind.MICROPHONE)]?.phoneAudioStats() },
+        audioStats = stats?.phoneAudioStats(),
+        reception = reception,
         isServerUnreachable = status == NativePhoneCallStatus.Connected && interruptions.any { it is ElementCallInterruption.OwnServer },
     )
 }

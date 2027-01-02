@@ -11,4 +11,6 @@
     <string name="screen_incoming_call_subtitle_video_android">"Входящий видеовызов"</string>
     <!-- Вторичное действие при входящем видеозвонке: ответить с выключенной камерой. -->
     <string name="screen_incoming_call_answer_without_camera_android">"Ответить без камеры"</string>
+    <string name="screen_incoming_call_no_camera_android">"Без камеры"</string>
+    <string name="screen_incoming_call_with_camera_android">"С видео"</string>
 </resources>

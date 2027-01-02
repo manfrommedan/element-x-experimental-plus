@@ -82,6 +82,8 @@ class NativePhoneCallStateTest {
             ),
         )
         assertThat(call.toNativePhoneCallState()?.audioStats).isEqualTo(PhoneAudioSample(24, 98, 2))
+        assertThat(call.toNativePhoneCallState()?.reception).isEqualTo(PhoneReception.Receiving)
+        assertThat(call.copy(receiveStats = persistentMapOf()).toNativePhoneCallState()?.reception).isEqualTo(PhoneReception.Waiting)
         val interrupted = call.copy(interruptions = persistentListOf(ElementCallInterruption.OwnMedia))
         assertThat(interrupted.toNativePhoneCallState()?.audioStats).isNull()
     }

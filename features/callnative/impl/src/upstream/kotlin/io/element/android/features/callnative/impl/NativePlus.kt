@@ -16,6 +16,7 @@ import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.ElementCallLifecycleListener
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.api.rtc.MatrixRtcReceiveStats
 import io.element.android.call.ui.AudioDevicePicker
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -24,6 +25,13 @@ import org.matrix.rtc.MatrixBackend
 
 // Upstream has no per-attempt extensions. Only the host's UI can opt in.
 internal const val SUPPORTS_CAMERA_OFF_ANSWER = false
+
+internal val MatrixRtcReceiveStats.audioStalled: Boolean get() = false
+
+internal val ElementCallSnapshot.requiresCameraConsent: Boolean get() = false
+
+@Composable
+internal fun PhoneCameraConsent(onDismiss: () -> Unit, onConfirm: () -> Unit) = Unit
 
 @Composable
 internal fun PhoneAudioDevicePicker(

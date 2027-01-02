@@ -17,6 +17,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,7 +121,12 @@ internal fun NativePhoneCallScreen(
     }
     val accent by animateColorAsState(
         targetValue = when (state.status) {
-            NativePhoneCallStatus.Connected -> ElementTheme.colors.bgAccentRest
+            NativePhoneCallStatus.Connected -> when (state.reception) {
+                PhoneReception.Waiting -> ElementTheme.colors.iconInfoPrimary
+                PhoneReception.Muted -> ElementTheme.colors.textSecondary
+                PhoneReception.Stalled -> ElementTheme.colors.iconWarningPrimary
+                PhoneReception.Receiving -> ElementTheme.colors.bgAccentRest
+            }
             NativePhoneCallStatus.Reconnecting -> ElementTheme.colors.iconWarningPrimary
             else -> ElementTheme.colors.iconInfoPrimary
         },
@@ -327,8 +333,13 @@ private fun PhoneCallDock(
     onSelectAudioOutput: () -> Unit,
     onHangUp: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(32.dp)
+    val surface = ElementTheme.colors.bgSubtlePrimary
     FlowRow(
-        modifier = Modifier.background(ElementTheme.colors.bgSubtlePrimary, RoundedCornerShape(32.dp)).padding(8.dp),
+        modifier = Modifier
+            .background(Brush.verticalGradient(listOf(surface.copy(alpha = 0.96f), surface.copy(alpha = 0.82f))), shape)
+            .border(1.dp, ElementTheme.colors.textPrimary.copy(alpha = 0.12f), shape)
+            .padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -494,7 +505,12 @@ private fun PhoneCallDetails(state: NativePhoneCallState, accent: Color, showSta
                 NativePhoneCallStatus.Calling -> R.string.screen_native_phone_call_calling_android
                 NativePhoneCallStatus.WaitingForAnswer -> R.string.screen_native_phone_call_waiting_android
                 NativePhoneCallStatus.Connecting -> R.string.screen_native_phone_call_connecting_android
-                NativePhoneCallStatus.Connected -> R.string.screen_native_phone_call_connected_android
+                NativePhoneCallStatus.Connected -> when (state.reception) {
+                    PhoneReception.Waiting -> R.string.screen_native_phone_call_waiting_audio_android
+                    PhoneReception.Muted -> R.string.screen_native_phone_call_peer_muted_android
+                    PhoneReception.Stalled -> R.string.screen_native_phone_call_audio_stalled_android
+                    PhoneReception.Receiving -> R.string.screen_native_phone_call_connected_android
+                }
                 NativePhoneCallStatus.Reconnecting -> R.string.screen_native_phone_call_reconnecting_android
             }
             FlowRow(
@@ -512,9 +528,9 @@ private fun PhoneCallDetails(state: NativePhoneCallState, accent: Color, showSta
             ) {
                 Spacer(Modifier.size(6.dp).background(accent, RoundedCornerShape(percent = 50)))
                 val status = stringResource(label)
-                val timerOnly = phase == NativePhoneCallStatus.Connected && connectedAt != null
+                val timerOnly = phase == NativePhoneCallStatus.Connected && connectedAt != null && state.reception == PhoneReception.Receiving
                 if (!timerOnly) PhoneCallStatusLabel(status)
-                if (connectedAt != null) {
+                if (connectedAt != null && (timerOnly || phase == NativePhoneCallStatus.Reconnecting || state.reception == PhoneReception.Muted)) {
                     Text(
                         text = rememberElapsedCallTime(connectedAt),
                         modifier = if (timerOnly) Modifier.semantics { stateDescription = status } else Modifier,

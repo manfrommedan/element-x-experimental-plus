@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -121,6 +123,53 @@ internal fun IncomingCallScreen(
                 textAlign = TextAlign.Center,
             )
         }
+        val privateAnswer = onAnswerWithoutCamera?.takeIf { phoneStyleIncomingCall && !notificationData.audioOnly }
+        if (nativePlus && privateAnswer != null) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (compact) 8.dp else 24.dp)) {
+                val stacked = maxWidth < 300.dp || LocalDensity.current.fontScale > 1.35f
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (stacked) {
+                        AnswerWithoutCameraButton(onClick = { privateAnswer(notificationData) })
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        val action = Modifier.weight(1f)
+                        val size = if (compact || stacked) 52.dp else 64.dp
+                        ActionButton(
+                                size = size,
+                                onClick = onCancel,
+                                icon = CompoundIcons.EndCall(),
+                                title = stringResource(CommonStrings.action_reject),
+                                backgroundColor = ElementTheme.colors.iconCriticalPrimary,
+                                borderColor = ElementTheme.colors.borderCriticalSubtle,
+                            modifier = action,
+                        )
+                        if (!stacked) {
+                            ActionButton(
+                                size = size,
+                                onClick = { privateAnswer(notificationData) },
+                                icon = CompoundIcons.VoiceCallSolid(),
+                                title = stringResource(R.string.screen_incoming_call_no_camera_android),
+                                backgroundColor = ElementTheme.colors.bgAccentRest,
+                                borderColor = ElementTheme.colors.borderSuccessSubtle,
+                                contentDescription = stringResource(R.string.screen_incoming_call_answer_without_camera_android),
+                                modifier = action,
+                            )
+                        }
+                        ActionButton(
+                            size = size,
+                            onClick = { onAnswer(notificationData) },
+                            icon = CompoundIcons.VideoCallSolid(),
+                            title = stringResource(R.string.screen_incoming_call_with_camera_android),
+                            backgroundColor = ElementTheme.colors.iconSuccessPrimary,
+                            borderColor = ElementTheme.colors.borderSuccessSubtle,
+                            modifier = action,
+                        )
+                    }
+                }
+            }
+            return@Column
+        }
         if (phoneStyleIncomingCall && !notificationData.audioOnly && onAnswerWithoutCamera != null) {
             AnswerWithoutCameraButton(
                 onClick = { onAnswerWithoutCamera(notificationData) },
@@ -189,9 +238,10 @@ private fun ActionButton(
     borderColor: Color,
     contentDescription: String? = title,
     borderSize: Dp = 1.33.dp,
+    modifier: Modifier = Modifier.width(120.dp),
 ) {
     Column(
-        modifier = Modifier.width(120.dp),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         FilledIconButton(
@@ -213,6 +263,7 @@ private fun ActionButton(
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = title,
+            textAlign = TextAlign.Center,
             style = ElementTheme.typography.fontBodyLgMedium,
             color = ElementTheme.colors.textPrimary,
             overflow = TextOverflow.Ellipsis,

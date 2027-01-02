@@ -148,9 +148,36 @@ class DefaultNativeCallScreenHost(
                             if (granted) controller.enablePhoneCamera() else controller.setCameraPermissionGranted(false)
                         }
                     }
+                    var confirmCamera by remember(attemptId, call.isMaximized) { mutableStateOf(false) }
+                    fun requestCamera() {
+                        val current = controller.state.value ?: return
+                        if (current.nativeAttemptId != attemptId || !current.isMaximized || current.isCameraEnabled ||
+                            current.connection != ElementCallConnection.Connected || cameraRequestedFor != null
+                        ) {
+                            return
+                        }
+                        val permission = Manifest.permission.CAMERA
+                        if (ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED) {
+                            controller.enablePhoneCamera()
+                        } else if (current.isCameraPermissionRefused && !activity.shouldShowRequestPermissionRationale(permission)) {
+                            whenUnlocked(activity) { activity.openAppSettingsPage() }
+                        } else if (attemptId != null) {
+                            cameraRequestedFor = attemptId
+                            cameraPermission.launch(permission)
+                        }
+                    }
                     BackHandler(enabled = call.isMaximized, onBack = minimize)
                     KeepScreenOn(keepScreenOn = call.isMaximized)
                     ElementCallTheme(style = style) {
+                        if (confirmCamera && call.isMaximized) {
+                            PhoneCameraConsent(
+                                onDismiss = { confirmCamera = false },
+                                onConfirm = {
+                                    confirmCamera = false
+                                    requestCamera()
+                                },
+                            )
+                        }
                         NativePhoneCallScreen(
                             state = phoneState.copy(
                                 audioStats = interval.sample,
@@ -168,15 +195,7 @@ class DefaultNativeCallScreenHost(
                             },
                             onSelectAudioDevice = controller::selectAudioDevice,
                             onEnableCamera = {
-                                val permission = Manifest.permission.CAMERA
-                                if (ContextCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED) {
-                                    controller.enablePhoneCamera()
-                                } else if (call.isCameraPermissionRefused && !activity.shouldShowRequestPermissionRationale(permission)) {
-                                    whenUnlocked(activity) { activity.openAppSettingsPage() }
-                                } else if (cameraRequestedFor == null && attemptId != null) {
-                                    cameraRequestedFor = attemptId
-                                    cameraPermission.launch(permission)
-                                }
+                                if (call.requiresCameraConsent) confirmCamera = true else requestCamera()
                             },
                             onMinimize = minimize,
                             onHangUp = controller::hangUp,
