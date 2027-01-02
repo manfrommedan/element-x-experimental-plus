@@ -114,6 +114,7 @@ class DefaultNativeCallScreenHost(
                 val phoneState = call?.toNativePhoneCallState()
                 if (call == null || phoneState == null || inPictureInPicture) {
                     NativeFaceLightLayer(
+                        attemptId = call?.nativeAttemptId,
                         isAvailable = call?.supportsFaceLight(inPictureInPicture || pictureInPictureEntry != null) == true,
                     ) {
                         content(style.forVideoCall(call, inPictureInPicture || pictureInPictureEntry != null))

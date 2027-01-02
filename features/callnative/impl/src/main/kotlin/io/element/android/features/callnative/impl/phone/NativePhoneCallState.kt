@@ -111,9 +111,15 @@ internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState?
 }
 
 internal fun ElementCallSnapshot.videoRingingState(): NativePhoneCallState? {
-    val phase = connection as? ElementCallConnection.Calling ?: return null
-    if (phase.callee == null || !callData.isDm || memberCount > 2 || isScreenSharing) return null
-    return phonePresentation(phase.phoneStatus())
+    if (!callData.isDm || !callData.isStartingCall || memberCount > 2 || isScreenSharing) return null
+    if (callData.intent != MatrixRtcCallIntent.VIDEO && settledIntent != MatrixRtcCallIntent.VIDEO && !isCameraEnabled) return null
+    // The controller starts calling before the RTC room resolves the callee.
+    val status = when (val phase = connection) {
+        ElementCallConnection.RequestingPermission, ElementCallConnection.Joining, ElementCallConnection.ConnectingMedia -> NativePhoneCallStatus.Connecting
+        is ElementCallConnection.Calling -> phase.phoneStatus()
+        else -> return null
+    }
+    return phonePresentation(status)
 }
 
 private fun ElementCallSnapshot.phonePresentation(status: NativePhoneCallStatus): NativePhoneCallState {

@@ -48,11 +48,12 @@ internal fun ElementCallSnapshot.supportsFaceLight(isFloating: Boolean): Boolean
 
 @Composable
 internal fun NativeFaceLightLayer(
+    attemptId: String?,
     isAvailable: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    var enabled by rememberSaveable { mutableStateOf(false) }
+    var enabled by rememberSaveable(attemptId) { mutableStateOf(false) }
     NativeFaceLightContent(isAvailable, enabled, { enabled = it }, modifier, content)
 }
 
@@ -70,7 +71,7 @@ private fun NativeFaceLightContent(
             // This emits light from the display, like the web effect. It neither reads nor
             // modifies camera frames, and the layer does not intercept gestures on video.
             if (enabled) Spacer(Modifier.matchParentSize().faceLightEdge())
-            Box(modifier = Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end = 8.dp)) {
+            Box(modifier = Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end = 16.dp)) {
                 IconToggleButton(
                     checked = enabled,
                     onCheckedChange = onEnabledChange,
@@ -91,22 +92,22 @@ private fun NativeFaceLightContent(
     }
 }
 
+// The stage parks the camera preview 16 dp from either side. Keep the entire falloff outside it.
+internal fun faceLightDepth(shortSidePx: Float, density: Float): Float = minOf(shortSidePx * 0.03f, 12f * density)
+
 private fun Modifier.faceLightEdge(): Modifier = drawWithCache {
-    val depth = (minOf(size.width, size.height) * 0.26f).coerceIn(1f, 104.dp.toPx())
+    val depth = faceLightDepth(size.minDimension, density)
+    if (depth <= 0f) return@drawWithCache onDrawBehind {}
     val right = size.width - depth
-    val bottom = size.height - depth
     // Warm white, not a theme accent: this colour physically illuminates the caller.
     val warmWhite = Color(0xFFFFF5E9)
-    val stops = arrayOf(0f to warmWhite, 0.16f to warmWhite.copy(alpha = 0.88f), 1f to warmWhite.copy(alpha = 0f))
+    val stops = arrayOf(0f to warmWhite, 0.32f to warmWhite.copy(alpha = 0.92f), 1f to warmWhite.copy(alpha = 0f))
     val leftBrush = Brush.horizontalGradient(*stops, endX = depth)
     val rightBrush = Brush.horizontalGradient(*stops, startX = size.width, endX = right)
-    val topBrush = Brush.verticalGradient(*stops, endY = depth)
-    val bottomBrush = Brush.verticalGradient(*stops, startY = size.height, endY = bottom)
+    val strip = Size(depth, size.height)
     onDrawBehind {
-        drawRect(leftBrush, size = Size(depth, size.height))
-        drawRect(rightBrush, topLeft = Offset(right, 0f), size = Size(depth, size.height))
-        drawRect(topBrush, size = Size(size.width, depth))
-        drawRect(bottomBrush, topLeft = Offset(0f, bottom), size = Size(size.width, depth))
+        drawRect(leftBrush, size = strip)
+        drawRect(rightBrush, topLeft = Offset(right, 0f), size = strip)
     }
 }
 

@@ -429,6 +429,7 @@ private fun PhoneCallDockButton(
 @Composable
 internal fun VideoRingingContent(state: NativePhoneCallState) {
     val accent = ElementTheme.colors.iconInfoPrimary
+    val identity = if (state.displayName.isNullOrBlank()) state.copy(displayName = stringResource(CommonStrings.action_video_call)) else state
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CallBackground(peerId = state.peerId, accent = accent, isRinging = true)
         val compact = maxHeight < 720.dp
@@ -439,23 +440,40 @@ internal fun VideoRingingContent(state: NativePhoneCallState) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 20.dp),
         ) {
-            if (showAvatar) PhoneCallAvatar(state, accent, if (compact) 96.dp else 144.dp)
-            PhoneCallDetails(state, accent, showStats = false, onToggleStats = {})
+            if (showAvatar) PhoneCallAvatar(identity, accent, if (compact) 96.dp else 144.dp)
+            PhoneCallDetails(identity, accent, showStats = false, onToggleStats = {})
         }
     }
 }
 
 @Composable
 private fun PhoneCallAvatar(state: NativePhoneCallState, accent: Color, avatarSize: Dp) {
+    val displayName = state.displayName ?: stringResource(CommonStrings.common_voice_call)
+    Box(modifier = Modifier.size(avatarSize + 48.dp), contentAlignment = Alignment.Center) {
+        PhoneAvatarHalo(avatarSize, if (state.status == NativePhoneCallStatus.Connected) state.peerAudioLevel else 0f, accent)
+        Avatar(
+            avatarData = AvatarData(
+                id = state.peerId.orEmpty(),
+                name = displayName,
+                url = state.avatarUrl,
+                size = AvatarSize.IncomingCall,
+            ),
+            avatarType = AvatarType.User,
+            forcedAvatarSize = avatarSize,
+        )
+    }
+}
+
+@Composable
+internal fun PhoneAvatarHalo(avatarSize: Dp, audioLevel: Float, accent: Color) {
     val motion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
-    val level = if (motion?.scaleFactor == 0f || state.status != NativePhoneCallStatus.Connected) 0f else (state.peerAudioLevel * 16).toInt() / 16f
+    val level = if (motion?.scaleFactor == 0f) 0f else (audioLevel * 16).toInt() / 16f
     val voice = animateFloatAsState(level, tween(110), label = "Voice attack")
     val tail = animateFloatAsState(level, tween(340), label = "Voice falloff")
     val secondary = ElementTheme.colors.iconInfoPrimary
-    val displayName = state.displayName ?: stringResource(CommonStrings.common_voice_call)
-    Box(modifier = Modifier.size(avatarSize + 48.dp), contentAlignment = Alignment.Center) {
-        Spacer(
-            Modifier.matchParentSize().drawWithCache {
+    val scaleFactor = minOf(1f, avatarSize / 96.dp)
+    Spacer(
+        Modifier.size(avatarSize + 48.dp * scaleFactor).drawWithCache {
                 val radius = size.minDimension / 2f
                 if (radius <= 0f) return@drawWithCache onDrawBehind {}
                 val portrait = avatarSize.toPx() / 2f
@@ -466,7 +484,7 @@ private fun PhoneCallAvatar(state: NativePhoneCallState, accent: Color, avatarSi
                     radius = radius,
                 )
                 val rim = Brush.linearGradient(listOf(secondary, accent, secondary))
-                val unit = 1.dp.toPx()
+                val unit = 1.dp.toPx() * scaleFactor
                 onDrawBehind {
                     val peak = voice.value
                     val sustain = tail.value
@@ -488,18 +506,7 @@ private fun PhoneCallAvatar(state: NativePhoneCallState, accent: Color, avatarSi
                     )
                 }
             }
-        )
-        Avatar(
-            avatarData = AvatarData(
-                id = state.peerId.orEmpty(),
-                name = displayName,
-                url = state.avatarUrl,
-                size = AvatarSize.IncomingCall,
-            ),
-            avatarType = AvatarType.User,
-            forcedAvatarSize = avatarSize,
-        )
-    }
+    )
 }
 
 @Composable

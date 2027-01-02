@@ -17,6 +17,19 @@ import org.junit.Test
 
 class NativeFaceLightTest {
     @Test
+    fun `face light stays inside the preview margin on phones and tablets`() {
+        for (density in listOf(0.75f, 1f, 2.625f, 3f, 4f)) {
+            assertThat(faceLightDepth(0f, density)).isEqualTo(0f)
+            for (shortSide in listOf(240f, 320f, 400f, 600f, 1024f)) {
+                val depth = faceLightDepth(shortSide * density, density)
+                assertThat(depth).isGreaterThan(0f)
+                assertThat(depth).isAtMost(12f * density)
+                assertThat(depth).isAtMost(shortSide * density * 0.03f)
+            }
+        }
+    }
+
+    @Test
     fun `face light is available for a connected fullscreen call with the front camera on`() {
         assertThat(frontCameraCall.supportsFaceLight(isFloating = false)).isTrue()
     }

@@ -40,9 +40,33 @@ class NativePhoneCallStateTest {
         assertThat(video.videoRingingState()).isEqualTo(voice.toNativePhoneCallState())
         assertThat(video.copy(connection = ElementCallConnection.Calling(PEER, false)).videoRingingState()?.status).isEqualTo(NativePhoneCallStatus.Calling)
         assertThat(video.copy(connection = ElementCallConnection.Connected).videoRingingState()).isNull()
-        assertThat(video.copy(connection = ElementCallConnection.Calling(null, true)).videoRingingState()).isNull()
         assertThat(video.copy(memberCount = 3).videoRingingState()).isNull()
         assertThat(video.copy(isScreenSharing = true).videoRingingState()).isNull()
+    }
+
+    @Test
+    fun `outgoing video has a presentation before the callee and camera arrive`() {
+        val video = CALL.copy(callData = CALL.callData.copy(intent = MatrixRtcCallIntent.VIDEO), roomName = "Alice")
+        val phases = listOf(
+            ElementCallConnection.RequestingPermission,
+            ElementCallConnection.Joining,
+            ElementCallConnection.Calling(null, false),
+            ElementCallConnection.Calling(PEER, true),
+            ElementCallConnection.ConnectingMedia,
+        )
+        val states = phases.map { video.copy(connection = it).videoRingingState() }
+        assertThat(states.map { it?.displayName }.distinct()).containsExactly("Alice")
+        assertThat(states.map { it?.status }).containsExactly(
+            NativePhoneCallStatus.Connecting,
+            NativePhoneCallStatus.Connecting,
+            NativePhoneCallStatus.Calling,
+            NativePhoneCallStatus.WaitingForAnswer,
+            NativePhoneCallStatus.Connecting,
+        ).inOrder()
+        val joining = video.copy(connection = ElementCallConnection.Joining)
+        assertThat(joining.copy(callData = joining.callData.copy(isStartingCall = false)).videoRingingState()).isNull()
+        assertThat(joining.copy(callData = joining.callData.copy(isDm = false)).videoRingingState()).isNull()
+        assertThat(joining.copy(callData = CALL.callData).videoRingingState()).isNull()
     }
 
     @Test

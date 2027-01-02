@@ -22,6 +22,7 @@ import io.element.android.call.ui.CameraConsentDialog
 import io.element.android.call.ui.theme.ElementCallStyle
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.callnative.impl.phone.PhoneAvatarHalo
 import io.element.android.features.callnative.impl.phone.VideoRingingContent
 import io.element.android.features.callnative.impl.phone.videoRingingState
 import io.element.android.libraries.featureflag.api.FeatureFlagService
@@ -60,6 +61,7 @@ internal fun ElementCallStyle.forVideoCall(call: ElementCallSnapshot?, inPicture
             ),
             icons = videoIcons,
             ringingContent = ringing?.let { state -> @Composable { VideoRingingContent(state) } },
+            avatarHalo = { size, level -> PhoneAvatarHalo(size, level, palette.iconInfoPrimary) },
         )
     }
 }
