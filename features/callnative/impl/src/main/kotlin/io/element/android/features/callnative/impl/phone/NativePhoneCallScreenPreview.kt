@@ -63,6 +63,18 @@ internal fun NativePhoneCallScreenPreview(@PreviewParameter(PhoneCallScenarioPre
     }
 }
 
+@PreviewsDayNight
+@Preview(name = "Video dialling, compact", widthDp = 320, heightDp = 560, fontScale = 1.5f)
+@Preview(name = "Video dialling, landscape", widthDp = 760, heightDp = 380)
+@Composable
+internal fun VideoRingingContentPreview() {
+    ElementPreview {
+        ElementTheme(theme = Theme.Dark, applySystemBarsUpdate = false) {
+            VideoRingingContent(previewState(NativePhoneCallStatus.WaitingForAnswer))
+        }
+    }
+}
+
 @Preview(name = "Landscape", widthDp = 760, heightDp = 380)
 @Composable
 internal fun NativePhoneCallScreenLandscapePreview() {

@@ -19,6 +19,11 @@ import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.rtc.MatrixRtcReceiveStats
 import io.element.android.call.ui.AudioDevicePicker
 import io.element.android.call.ui.CameraConsentDialog
+import io.element.android.call.ui.theme.ElementCallStyle
+import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.features.callnative.impl.phone.VideoRingingContent
+import io.element.android.features.callnative.impl.phone.videoRingingState
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.matrix.api.timeline.item.event.EventType
 import kotlinx.collections.immutable.ImmutableList
@@ -28,6 +33,36 @@ import org.matrix.rtc.MatrixBackend
 
 // One decision per attempt: changing Labs cannot remove an active background mid-call.
 internal const val SUPPORTS_CAMERA_OFF_ANSWER = true
+
+@Composable
+internal fun ElementCallStyle.forVideoCall(call: ElementCallSnapshot?, inPictureInPicture: Boolean): ElementCallStyle {
+    if (call == null || !call.callData.isNativePlusEnabled || !call.callData.isDm || inPictureInPicture) return this
+    val ringing = call.videoRingingState()
+    val palette = ElementTheme.colors
+    val videoIcons = icons.copy(
+        microphoneOn = CompoundIcons.MicOn(),
+        microphoneOff = CompoundIcons.MicOff(),
+        cameraOn = CompoundIcons.VideoCall(),
+        cameraOff = CompoundIcons.VideoCallOff(),
+        endCall = CompoundIcons.EndCall(),
+        speaker = CompoundIcons.VolumeOn(),
+        voiceCall = CompoundIcons.VoiceCall(),
+        minimize = CompoundIcons.ChevronDown(),
+        overflow = CompoundIcons.OverflowHorizontal(),
+    )
+    return remember(this, ringing, palette, videoIcons) {
+        copy(
+            colors = colors.copy(
+                controlActiveBackground = palette.bgAccentSelected,
+                controlActiveContent = palette.iconPrimary,
+                hangUp = palette.bgCriticalPrimary,
+                borderControl = palette.bgActionSecondaryRest,
+            ),
+            icons = videoIcons,
+            ringingContent = ringing?.let { state -> @Composable { VideoRingingContent(state) } },
+        )
+    }
+}
 
 internal val MatrixRtcReceiveStats.audioStalled: Boolean get() = isStalled
 internal val ElementCallSnapshot.phoneMicrophoneFailed: Boolean get() = microphoneCaptureFailed

@@ -33,6 +33,19 @@ import org.junit.Test
 
 class NativePhoneCallStateTest {
     @Test
+    fun `video keeps the camera stage but shares the voice identity while ringing`() {
+        val voice = CALL.copy(connection = ElementCallConnection.Calling(PEER, isRinging = true))
+        val video = voice.copy(callData = voice.callData.copy(intent = MatrixRtcCallIntent.VIDEO), isCameraEnabled = true)
+        assertThat(video.toNativePhoneCallState()).isNull()
+        assertThat(video.videoRingingState()).isEqualTo(voice.toNativePhoneCallState())
+        assertThat(video.copy(connection = ElementCallConnection.Calling(PEER, false)).videoRingingState()?.status).isEqualTo(NativePhoneCallStatus.Calling)
+        assertThat(video.copy(connection = ElementCallConnection.Connected).videoRingingState()).isNull()
+        assertThat(video.copy(connection = ElementCallConnection.Calling(null, true)).videoRingingState()).isNull()
+        assertThat(video.copy(memberCount = 3).videoRingingState()).isNull()
+        assertThat(video.copy(isScreenSharing = true).videoRingingState()).isNull()
+    }
+
+    @Test
     fun `sending the ring and waiting for an answer are distinct from connecting media`() {
         val statuses = listOf(
             ElementCallConnection.Calling(callee = PEER, isRinging = false),

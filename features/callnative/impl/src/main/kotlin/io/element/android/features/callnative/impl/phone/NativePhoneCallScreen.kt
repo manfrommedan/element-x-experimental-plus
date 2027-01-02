@@ -427,6 +427,25 @@ private fun PhoneCallDockButton(
 }
 
 @Composable
+internal fun VideoRingingContent(state: NativePhoneCallState) {
+    val accent = ElementTheme.colors.iconInfoPrimary
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CallBackground(peerId = state.peerId, accent = accent, isRinging = true)
+        val compact = maxHeight < 720.dp
+        val showAvatar = maxHeight >= 480.dp
+        // Leave the bottom corner to the movable camera preview.
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = if (compact) 64.dp else 144.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 20.dp),
+        ) {
+            if (showAvatar) PhoneCallAvatar(state, accent, if (compact) 96.dp else 144.dp)
+            PhoneCallDetails(state, accent, showStats = false, onToggleStats = {})
+        }
+    }
+}
+
+@Composable
 private fun PhoneCallAvatar(state: NativePhoneCallState, accent: Color, avatarSize: Dp) {
     val motion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
     val level = if (motion?.scaleFactor == 0f || state.status != NativePhoneCallStatus.Connected) 0f else (state.peerAudioLevel * 16).toInt() / 16f

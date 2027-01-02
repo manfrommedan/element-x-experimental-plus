@@ -18,10 +18,13 @@ import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.rtc.MatrixRtcReceiveStats
 import io.element.android.call.ui.AudioDevicePicker
+import io.element.android.call.ui.theme.ElementCallStyle
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import kotlinx.collections.immutable.ImmutableList
 import org.matrix.rtc.MatrixBackend
+
+internal fun ElementCallStyle.forVideoCall(call: ElementCallSnapshot?, inPictureInPicture: Boolean) = this
 
 // Upstream has no per-attempt extensions. Only the host's UI can opt in.
 internal const val SUPPORTS_CAMERA_OFF_ANSWER = false

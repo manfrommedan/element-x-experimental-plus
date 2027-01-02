@@ -92,10 +92,7 @@ internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState?
     }
 
     val status = when (val phase = connection) {
-        is ElementCallConnection.Calling -> {
-            // isRinging means Matrix sent the ring event, not that the other device received it.
-            if (phase.isRinging) NativePhoneCallStatus.WaitingForAnswer else NativePhoneCallStatus.Calling
-        }
+        is ElementCallConnection.Calling -> phase.phoneStatus()
         ElementCallConnection.Joining, ElementCallConnection.ConnectingMedia -> NativePhoneCallStatus.Connecting
         ElementCallConnection.Connected -> {
             val isReconnecting = interruptions.any {
@@ -110,6 +107,16 @@ internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState?
         ElementCallConnection.Ended -> return null
     }
 
+    return phonePresentation(status)
+}
+
+internal fun ElementCallSnapshot.videoRingingState(): NativePhoneCallState? {
+    val phase = connection as? ElementCallConnection.Calling ?: return null
+    if (phase.callee == null || !callData.isDm || memberCount > 2 || isScreenSharing) return null
+    return phonePresentation(phase.phoneStatus())
+}
+
+private fun ElementCallSnapshot.phonePresentation(status: NativePhoneCallStatus): NativePhoneCallState {
     val remote = roster.order.firstOrNull { it.id.kind == MatrixRtcTileKind.PERSON }
     val peerId = (connection as? ElementCallConnection.Calling)?.callee
         ?: remote?.userId
@@ -141,3 +148,7 @@ internal fun ElementCallSnapshot.toNativePhoneCallState(): NativePhoneCallState?
         isServerUnreachable = status == NativePhoneCallStatus.Connected && interruptions.any { it is ElementCallInterruption.OwnServer },
     )
 }
+
+// isRinging means Matrix sent the ring event, not that the other device received it.
+private fun ElementCallConnection.Calling.phoneStatus() =
+    if (isRinging) NativePhoneCallStatus.WaitingForAnswer else NativePhoneCallStatus.Calling

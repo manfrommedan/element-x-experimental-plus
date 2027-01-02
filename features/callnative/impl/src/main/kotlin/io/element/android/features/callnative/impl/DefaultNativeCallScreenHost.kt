@@ -116,7 +116,7 @@ class DefaultNativeCallScreenHost(
                     NativeFaceLightLayer(
                         isAvailable = call?.supportsFaceLight(inPictureInPicture || pictureInPictureEntry != null) == true,
                     ) {
-                        content(style)
+                        content(style.forVideoCall(call, inPictureInPicture || pictureInPictureEntry != null))
                     }
                 } else {
                     PhoneCallSystemBars(activity)
