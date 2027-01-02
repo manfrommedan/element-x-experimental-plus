@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.compound.theme.ElementTheme
-import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.callnative.impl.R
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
@@ -83,7 +82,7 @@ private fun NativeFaceLightContent(
                     ),
                 ) {
                     Icon(
-                        imageVector = CompoundIcons.SpotlightView(),
+                        resourceId = if (enabled) R.drawable.ic_face_light_on else R.drawable.ic_face_light_off,
                         contentDescription = stringResource(R.string.a11y_native_call_face_light_android),
                     )
                 }
